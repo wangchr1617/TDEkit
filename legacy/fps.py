@@ -1,7 +1,7 @@
 from tdekit import DescriptorAnalyzer
 import matplotlib.pyplot as plt
 
-analyzer = DescriptorAnalyzer(model_filename='./potentials/0.txt',
+analyzer = DescriptorAnalyzer(model_filename='../examples/data/potentials/0.txt',
                               method='tsne')
 analyzer.add_xyz_file('./xyzs/train.xyz', 'train')
 analyzer.add_xyz_file('./xyzs/test.xyz', 'test')

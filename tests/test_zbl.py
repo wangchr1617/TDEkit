@@ -38,7 +38,7 @@ class ZBLTests(unittest.TestCase):
                            energy_scale=1.0, force_scale=1.0)
 
     def test_legacy_pair_order_and_non_destructive_export(self):
-        model = ROOT / "test/potentials/0.txt"
+        model = ROOT / "examples/data/potentials/0.txt"
         original = model.read_bytes()
         pairs = read_flexible_zbl(model)
         self.assertEqual(list(pairs), [("Te", "Te"), ("Te", "Ge"), ("Ge", "Ge")])

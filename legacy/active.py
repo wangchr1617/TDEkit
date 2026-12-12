@@ -3,7 +3,7 @@ from tdekit import ForceAnalyzer
 import matplotlib.pyplot as plt
 import numpy as np
 
-prepath = './potentials/'
+prepath = '../examples/data/potentials/'
 calculators = [
     CPUNEP(f'{prepath}0.txt'), 
     CPUNEP(f'{prepath}1.txt'),

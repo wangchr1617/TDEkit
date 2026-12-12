@@ -53,7 +53,7 @@ dataset SHA-256. `bridge` entries are excluded from XYZ exports.
 From an installed TDEkit source checkout:
 
 ```bash
-python examples/w4_cp2k_dataset.py \
+python examples/cp2k_dataset_export.py \
   /path/to/w4/workdir/nep_train/public_cp2k_v1_20261104/cp2k_relabel_168_20261110 \
   /path/to/extracted/public/Database \
   /path/to/fresh/output

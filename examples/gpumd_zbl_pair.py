@@ -33,7 +33,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--executable", default="gpumd")
-    parser.add_argument("--model", type=Path, default=ROOT / "test/potentials/0.txt")
+    parser.add_argument("--model", type=Path, default=ROOT / "examples/data/potentials/0.txt")
     args = parser.parse_args()
 
     args.output.mkdir(parents=True, exist_ok=False)

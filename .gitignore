@@ -73,10 +73,12 @@ zbl.in
 *.sif
 
 # Existing small fixtures used by the example and regression workflows
-!/test/xyzs/model.xyz
-!/test/potentials/
-/test/potentials/*
-!/test/potentials/0.txt
-!/test/potentials/1.txt
-!/test/potentials/2.txt
-!/test/potentials/3.txt
+!/examples/data/
+/examples/data/*
+!/examples/data/model.xyz
+!/examples/data/potentials/
+/examples/data/potentials/*
+!/examples/data/potentials/0.txt
+!/examples/data/potentials/1.txt
+!/examples/data/potentials/2.txt
+!/examples/data/potentials/3.txt

@@ -1,0 +1,3 @@
+recursive-include tests test_*.py
+# Reference potential used by tests/test_zbl.py.
+include examples/data/potentials/0.txt

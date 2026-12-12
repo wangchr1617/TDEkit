@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,14 @@ dynamic = ["version"]
 description = "Atomistic recoil simulation and NEP dataset tools"
 readme = "README.md"
 requires-python = ">=3.9"
-license = {file = "LICENSE"}
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "Changrui Wang", email = "wangchr1617@gmail.com"}]
+keywords = ["atomistic simulation", "radiation damage", "displacement energy", "NEP", "ASE"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Physics",
+]
 dependencies = ["ase>=3.23", "numpy>=1.23"]
 
 [project.optional-dependencies]
@@ -17,8 +24,18 @@ fit = ["scipy"]
 selection = ["calorine", "matplotlib", "scipy", "scikit-learn"]
 umap = ["umap-learn"]
 
+[project.urls]
+Homepage = "https://github.com/wangchr1617/TDEkit#readme"
+Repository = "https://github.com/wangchr1617/TDEkit"
+Issues = "https://github.com/wangchr1617/TDEkit/issues"
+
 [tool.setuptools.dynamic]
 version = {attr = "tdekit.__version__"}
 
+[tool.setuptools]
+include-package-data = false
+
 [tool.setuptools.packages.find]
+where = ["src"]
 include = ["tdekit", "tdekit.*"]
+namespaces = false
