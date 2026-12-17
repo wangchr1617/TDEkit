@@ -82,3 +82,6 @@ zbl.in
 !/examples/data/potentials/1.txt
 !/examples/data/potentials/2.txt
 !/examples/data/potentials/3.txt
+
+# MkDocs output
+/site/

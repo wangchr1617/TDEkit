@@ -1,5 +1,7 @@
 # TDEkit
 
+[Documentation (English)](https://wangchr1617.github.io/TDEkit/) · [简体中文文档](https://wangchr1617.github.io/TDEkit/zh/)
+
 Python library for primary knock-on atom (PKA) simulation, directional threshold
 displacement energy (TDE) workflows and configuration selection for
 neuroevolution potentials (NEP).

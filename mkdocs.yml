@@ -1,0 +1,93 @@
+site_name: TDEkit
+site_url: https://wangchr1617.github.io/TDEkit/
+repo_url: https://github.com/wangchr1617/TDEkit
+repo_name: wangchr1617/TDEkit
+
+theme:
+  name: material
+  custom_dir: overrides
+  font: false
+  icon:
+    logo: material/atom
+  palette:
+    - scheme: default
+      primary: teal
+      accent: cyan
+      toggle:
+        icon: material/weather-night
+        name: Dark mode / 深色模式
+    - scheme: slate
+      primary: teal
+      accent: cyan
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode / 浅色模式
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - search.suggest
+    - search.highlight
+
+plugins:
+  - search:
+      lang: [en, zh]
+      separator: '[\s\-\u200b]+'
+  - i18n:
+      docs_structure: suffix
+      fallback_to_default: true
+      languages:
+        - locale: en
+          default: true
+          name: English
+          build: true
+        - locale: zh
+          name: 简体中文
+          build: true
+          nav_translations:
+            Home: 首页
+            Recoil simulations: 反冲模拟
+            Single recoil: 单次反冲
+            Recoil workflow: 反冲工作流
+            Lattice occupancy: 晶格占位
+            Potentials and datasets: 势函数与数据集
+            CP2K to NEP: 从 CP2K 到 NEP
+            NEP–ZBL fitting: NEP–ZBL 拟合
+            Validation and development: 验证与开发
+            Engine validation: 引擎验证
+            Interoperability: 工具互操作
+            Development: 开发说明
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+      slugify: !!python/name:markdown.extensions.toc.slugify_unicode
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.arithmatex:
+      generic: true
+
+validation:
+  links:
+    anchors: warn
+    unrecognized_links: warn
+
+nav:
+  - Home: index.md
+  - Recoil simulations:
+    - Single recoil: single-recoil.md
+    - Recoil workflow: recoil-workflow.md
+    - Lattice occupancy: occupancy.md
+  - Potentials and datasets:
+    - CP2K to NEP: cp2k-nep-dataset.md
+    - NEP–ZBL fitting: nep-zbl.md
+  - Validation and development:
+    - Engine validation: validation.md
+    - Interoperability: upstream-interoperability.md
+    - Development: development.md

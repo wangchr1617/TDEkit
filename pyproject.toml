@@ -25,6 +25,7 @@ selection = ["calorine", "matplotlib", "scipy", "scikit-learn"]
 umap = ["umap-learn"]
 
 [project.urls]
+Documentation = "https://wangchr1617.github.io/TDEkit/"
 Homepage = "https://github.com/wangchr1617/TDEkit#readme"
 Repository = "https://github.com/wangchr1617/TDEkit"
 Issues = "https://github.com/wangchr1617/TDEkit/issues"
