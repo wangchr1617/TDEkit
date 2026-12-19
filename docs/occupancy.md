@@ -116,3 +116,5 @@ radius and undefined anisotropy.
 
 These descriptors characterize the reference-site positions belonging
 to each cluster. They do not assign a dislocation or interstitial motif.
+
+[Plot damage probabilities and Wilson intervals](damage_scan.md) from synthetic endpoints.

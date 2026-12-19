@@ -2,6 +2,16 @@
 
 Simulate a primary knock-on atom (PKA), track lattice defects and estimate a directional threshold displacement energy (TDE). TDEkit connects ASE structures to GPUMD, LAMMPS and CP2K. It also prepares datasets for neuroevolution potentials (NEP).
 
+[Single recoil](single-recoil.md)  [Lattice occupancy](occupancy.md)  [Ge–Te repulsion](pair_force.md)
+{ .paths }
+
+## Estimate damage probability from repeated trials
+
+[![Estimate damage probability from repeated trials](examples/damage_scan.png){ .plot }](damage_scan.md)
+
+Synthetic trials cross 50% between 25 and 30 eV. Error bars show pointwise Wilson intervals. [Reproduce the scan](damage_scan.md)
+{ .caption }
+
 ## Installation
 
 Use Python 3.9 or newer. The core package requires ASE and NumPy. Supply your own simulation engine and potential files.
@@ -31,3 +41,5 @@ From a checkout, run `python -m pip install .` or `python -m pip install -e ".[f
 
 - [Check CP2K labels and export NEP data](cp2k-nep-dataset.md) or [fit and compare short-range ZBL contributions](nep-zbl.md).
 - [Read upstream datasets and trajectories](upstream-interoperability.md) and review the [development scope](development.md).
+
+See the [development preview](preview.md) for resumable jobs and force comparisons by source atom ID.

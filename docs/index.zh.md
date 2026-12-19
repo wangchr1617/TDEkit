@@ -2,6 +2,16 @@
 
 从一个初级碰撞原子（PKA）出发，模拟反冲、跟踪晶格缺陷并估计不同方向的离位阈能（TDE）。TDEkit 以 ASE 结构为输入，对接 GPUMD、LAMMPS 和 CP2K，也可为神经演化势（NEP）准备数据集。
 
+[单次反冲](single-recoil.md)  [晶格占位](occupancy.md)  [Ge–Te 短程排斥](pair_force.md)
+{ .paths }
+
+## 从重复试验估计损伤概率
+
+[![从重复试验估计损伤概率](examples/damage_scan.png){ .plot }](damage_scan.md)
+
+合成试验的损伤概率在 25 至 30 eV 之间跨过 50%。误差棒表示各点的 Wilson 区间。 [复现扫描图](damage_scan.md)
+{ .caption }
+
 ## 安装
 
 需要 Python 3.9 或更高版本。核心包依赖 ASE 和 NumPy，模拟引擎和势文件由用户提供。
@@ -31,3 +41,5 @@ pip install tdekit
 
 - [核验 CP2K 标签并导出 NEP 数据](cp2k-nep-dataset.md)，或[拟合和比较短程 ZBL 贡献](nep-zbl.md)。
 - [读取上游数据集与轨迹](upstream-interoperability.md)，了解[开发范围](development.md)。
+
+[开发版预览](preview.md)介绍可恢复的反冲作业和按来源原子 ID 比较局域力的方法。

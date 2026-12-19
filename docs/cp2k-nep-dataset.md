@@ -66,3 +66,5 @@ and a round trip of all exported labels. It also audits the historical
 Iter7 and public splits. Results are written to `w4_audit.json`. Public
 bridge frames are development references and are not copied into the
 candidate dataset.
+
+See the [development preview](preview.md) to compare forces by source atom ID.

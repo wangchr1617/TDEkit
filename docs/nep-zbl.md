@@ -46,3 +46,5 @@ full NEP+ZBL prediction answer different questions. Evaluate the exported
 candidate with the intended engine and independent total energies and forces
 before adopting it for irradiation calculations. See the
 [GPUMD flexible ZBL parameter definition](https://gpumd.org/nep/input_parameters/zbl.html).
+
+[Check the radial force numerically](pair_force.md) with the bundled potential.
