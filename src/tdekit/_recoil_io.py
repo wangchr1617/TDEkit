@@ -11,6 +11,8 @@ from ase import Atoms, units
 from ase.calculators.lammps import Prism
 from ase.io import iread, read
 
+from .lammps import _lammps_basis
+
 
 @dataclass(frozen=True)
 class RecoilFrame:
@@ -42,7 +44,9 @@ def _expect(stream, header):
 
 def read_lammps_frames(path: Path, reference: Atoms):
     species = sorted(set(reference.get_chemical_symbols()))
-    prism = Prism(reference.cell.array, pbc=reference.pbc)
+    basis = _lammps_basis(reference)
+    cell = reference.cell.array
+    prism = Prism(cell if basis is None else basis @ cell, pbc=reference.pbc)
     with path.open(encoding="utf-8") as stream:
         _expect(stream, "ITEM: UNITS")
         _expect(stream, "metal")
@@ -81,6 +85,11 @@ def read_lammps_frames(path: Path, reference: Atoms):
                 + "".join(box) + "ITEM: ATOMS id type x y z vx vy vz\n" + "".join(rows)
             )
             atoms = read(dump, format="lammps-dump-text", specorder=species, prismobj=prism)
+            if basis is not None:
+                # Undo only the integer cell change. Preserve any real cell
+                # drift in the dump for fixed-cell acceptance to detect.
+                atoms.set_cell(np.linalg.solve(basis, atoms.cell.array), scale_atoms=False)
+                atoms.wrap()
             yield RecoilFrame(time_fs, atoms, np.sort(ids), atoms.get_velocities() * units.fs)
 
 

@@ -146,8 +146,10 @@ def scan_damage_probability(
 ) -> tuple[DirectionDamageScan, ...]:
     """Report empirical probabilities and adjacent sampled crossing intervals.
 
-    The bracket uses point estimates. Wilson intervals describe individual
-    probabilities and are not confidence intervals on the crossing energy.
+    Brackets require adjacent grid points with observed probabilities.
+    The descriptive decrease flag compares successive available estimates
+    in energy order, even across missing points. Wilson intervals apply
+    only to the individual probabilities.
     """
     if not 0 < threshold_probability <= 1:
         raise ValueError("Expected a threshold probability in (0, 1]")
@@ -160,14 +162,14 @@ def scan_damage_probability(
     for direction, points in directions.items():
         points.sort(key=lambda point: point.energy_ev)
         brackets = []
-        decrease = False
         for lower, upper in zip(points, points[1:]):
             lo, hi = lower.probability, upper.probability
             if lo is None or hi is None:
                 continue
             if lo < threshold_probability <= hi:
                 brackets.append((lower.energy_ev, upper.energy_ev))
-            decrease |= hi < lo
+        observed = [p.probability for p in points if p.probability is not None]
+        decrease = any(hi < lo for lo, hi in zip(observed, observed[1:]))
         scans.append(DirectionDamageScan(direction, observation_time_fs, threshold_probability,
                                          tuple(points), tuple(brackets), decrease))
     return tuple(scans)

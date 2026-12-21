@@ -1,4 +1,5 @@
 import csv
+from dataclasses import asdict
 import hashlib
 import json
 import numpy as np
@@ -7,40 +8,50 @@ import shutil
 import subprocess
 import sys
 import time
-from itertools import combinations_with_replacement, product
+from itertools import combinations_with_replacement as combinations_with_replacement, product
 from math import gcd
 from pathlib import Path
 from typing import List, Tuple, Union, Optional, Sequence
-from .core import run_cascade, run_relax
+from .core import center_site, run_cascade, run_relax, select_pka
+from .directions import cartesian_direction, direction_orbits
+from ._analysis import analyze_recoil
+from ._execution import resolve_command
+from .defects_analyzer import write_legacy_summary
+from .recoil import GPUMDBackend, RecoilBackend, RecoilEvent, _prepare_recoil, run_recoil
+from .states import match_structure, read_state, thermal_fingerprint
 
 # 定义通用的路径类型
 PathLike = Union[str, Path]
 
-def generate_crystal_directions(hmax: int) -> List[Tuple[int, int, int]]:
-    """生成最大指数为 hmax 的所有独立的晶体学方向 (米勒指数)。"""
-    directions_set = set()
-    indices = list(range(-hmax, hmax + 1))
-    
-    for h, k, l in product(indices, indices, indices):
-        if h == 0 and k == 0 and l == 0:
-            continue
-        g = gcd(gcd(abs(h), abs(k)), abs(l))
-        if g == 0: 
-            continue
-            
-        h_norm, k_norm, l_norm = h // g, k // g, l // g
-        
-        # 规约到对称等效的独立区间
-        if l_norm < 0:
-            h_norm, k_norm, l_norm = -h_norm, -k_norm, -l_norm
-        elif l_norm == 0 and k_norm < 0:
-            h_norm, k_norm, l_norm = -h_norm, -k_norm, -l_norm
-        elif l_norm == 0 and k_norm == 0 and h_norm < 0:
-            h_norm, k_norm, l_norm = -h_norm, -k_norm, -l_norm
-            
-        directions_set.add((h_norm, k_norm, l_norm))
-        
-    return sorted(list(directions_set))
+
+def _select_directions(vectors, mode, basis, atoms, atom_id, symprec):
+    if mode == "legacy":
+        # Historical sampling convention only. It does not test crystal symmetry.
+        if basis == "crystal":
+            return [v for v in vectors if v[::-1] > (0, 0, 0)]
+        return [v for v in vectors if v[2] >= 0]
+    if mode == "full":
+        return vectors
+    if mode != "symmetry":
+        raise ValueError("Expected mode='legacy', 'full' or 'symmetry'")
+    if atoms is None or type(atom_id) is not int or not 1 <= atom_id <= len(atoms):
+        raise ValueError("Symmetry mode requires atoms and a 1-based PKA atom_id")
+    pka = {"atom_id": atom_id, "element": atoms[atom_id - 1].symbol}
+    requests = ({"direction_id": str(i), "pka": pka,
+                 "direction": {"basis": basis, "vector": list(vector)}}
+                for i, vector in enumerate(vectors))
+    orbits = direction_orbits(atoms, requests, reduce_symmetry=True, symprec=symprec)
+    return [vectors[int(item["direction_id"])] for item in orbits]
+
+
+def generate_crystal_directions(hmax: int, *, mode="legacy", atoms=None, atom_id=None,
+                                symprec=1e-5) -> List[Tuple[int, int, int]]:
+    """Primitive indices with historical sign folding, full sphere or site symmetry."""
+    indices = range(-hmax, hmax + 1)
+    vectors = sorted((h, k, l) for h, k, l in product(indices, repeat=3)
+                     if gcd(h, k, l) == 1)
+    return _select_directions(vectors, mode, "crystal", atoms, atom_id, symprec)
+
 
 def calculate_angles(h: float, k: float, l: float) -> Tuple[float, float]:
     """将方向向量转换为球坐标系下的角度 (theta, phi)，单位为度。"""
@@ -55,51 +66,43 @@ def calculate_angles(h: float, k: float, l: float) -> Tuple[float, float]:
         
     return theta_deg, phi_deg
 
-def generate_direction_table(hmax: int) -> List[Tuple[int, int, int, float, float]]:
-    """生成包含 (h, k, l, theta, phi) 的晶向表。"""
-    directions = generate_crystal_directions(hmax)
-    table = []
-    
-    for d in directions:
-        h, k, l = d
-        if h == 0 and k == 0 and l == 0:
-            continue
-        theta, phi = calculate_angles(h, k, l)
-        # 限制在第一卦限及有效角度范围内
-        if 0 <= theta <= 90 and 0 <= phi < 360:
-            table.append((h, k, l, theta, phi))
-            
-    table.sort(key=lambda x: (x[3], x[4]))
-    return table
 
-def generate_uniform_directions(n: int) -> List[Tuple[float, float, float]]:
-    """在半球面上生成 n 个近似均匀分布的方向向量 (基于斐波那契网格)。"""
+def generate_direction_table(hmax: int, *, cell=None, mode="legacy", atoms=None,
+                             atom_id=None, symprec=1e-5) -> List[Tuple[int, int, int, float, float]]:
+    """Return (h, k, l, theta, phi) in degrees. Supply cell for a non-cubic basis."""
+    vectors = generate_crystal_directions(hmax, mode=mode, atoms=atoms, atom_id=atom_id,
+                                           symprec=symprec)
+    if atoms is not None:
+        if cell is not None and not np.array_equal(cell, atoms.cell):
+            raise ValueError("Supplied cell differs from the structure")
+        cell = atoms.cell
+    table = []
+    for vector in vectors:
+        cart = vector if cell is None else cartesian_direction(vector, cell)
+        table.append((*vector, *calculate_angles(*cart)))
+    return sorted(table, key=lambda row: row[3:])
+
+
+def generate_uniform_directions(n: int, *, mode="legacy", atoms=None, atom_id=None,
+                                symprec=1e-5) -> List[Tuple[float, float, float]]:
+    """Fibonacci grid with historical z >= 0 filtering, full sphere or site symmetry."""
     indices = np.arange(0, n, dtype=float) + 0.5
     phi = np.arccos(1 - 2 * indices / n)
     theta = np.pi * (1 + 5**0.5) * indices
-    
     x = np.sin(phi) * np.cos(theta)
     y = np.sin(phi) * np.sin(theta)
     z = np.cos(phi)
-    
-    mask = z >= 0
-    x, y, z = x[mask], y[mask], z[mask]
-    
-    return [(float(x[i]), float(y[i]), float(z[i])) for i in range(len(x))]
+    vectors = [(float(a), float(b), float(c)) for a, b, c in zip(x, y, z)]
+    return _select_directions(vectors, mode, "cartesian", atoms, atom_id, symprec)
 
-def generate_uniform_direction_table(n: int) -> List[Tuple[float, float, float, float, float]]:
-    """生成均匀分布的 (x, y, z, theta, phi) 方向表。"""
-    directions = generate_uniform_directions(n)
-    table = []    
-    
-    for d in directions:
-        x, y, z = d
-        theta, phi = calculate_angles(x, y, z)
-        if 0 <= theta <= 90 and 0 <= phi < 360:
-            table.append((x, y, z, theta, phi))
-            
-    table.sort(key=lambda x: (x[3], x[4]))
-    return table
+
+def generate_uniform_direction_table(n: int, *, mode="legacy", atoms=None, atom_id=None,
+                                     symprec=1e-5) -> List[Tuple[float, float, float, float, float]]:
+    """Return (x, y, z, theta, phi) with Cartesian unit vectors and angles in degrees."""
+    vectors = generate_uniform_directions(n, mode=mode, atoms=atoms, atom_id=atom_id,
+                                          symprec=symprec)
+    return sorted([(*v, *calculate_angles(*v)) for v in vectors], key=lambda row: row[3:])
+
 
 def save_direction_table_to_csv(table: List[Tuple], filename: PathLike) -> None:
     """将方向表保存为 CSV 文件。"""
@@ -132,6 +135,33 @@ def read_direction_table_from_csv(filename: PathLike) -> List[Tuple]:
                 table.append((float(row[0]), float(row[1]), float(row[2]), float(row[3]), float(row[4])))
     return table
 
+def _gpumd_schedule(lines):
+    """Infer only constant-dt GPUMD dump blocks used by legacy examples."""
+    commands, times = [], []
+    time, dt, interval = 0.0, None, None
+    for line in lines:
+        tokens = line.partition("#")[0].split()
+        if tokens:
+            if tokens[0] == "time_step":
+                if len(tokens) != 2:
+                    raise ValueError("Provide explicit sample_times_fs for adaptive protocols")
+                dt = float(tokens[1])
+            elif tokens[0] in {"dump_exyz", "dump_xyz"}:
+                interval = int(tokens[1])
+                if tokens[0] == "dump_exyz" and len(tokens) == 2:
+                    line = f"dump_exyz {interval} 1 0"
+            elif tokens[0] == "run":
+                if dt is None:
+                    raise ValueError("Supply explicit time_step or sample_times_fs")
+                count = int(tokens[1])
+                if interval is not None:
+                    times.extend(time + i * dt for i in range(interval, count + 1, interval))
+                time += count * dt
+                interval = None
+        commands.append(line)
+    return commands, times
+
+
 class TDESearch:
     """执行阈值位移能 (TDE) 搜索的自动化工作流控制器。"""
     
@@ -140,15 +170,33 @@ class TDESearch:
 
     def __init__(self, base_dir: PathLike = "./",
                  direction: Union[List[float], np.ndarray] = (0, 0, 1), *,
-                 ovito_command: Optional[Sequence[str]] = None):
+                 ovito_command: Optional[Sequence[str]] = None,
+                 backend: Optional[RecoilBackend] = None):
         self.base_dir = Path(base_dir).resolve()
         self.work_dir = self.base_dir / self.CASCADE_DIR
         self.direction = np.asarray(direction, dtype=float)
         self.n_simulation = 0
+        self.backend = backend
+        self._external_analysis = ovito_command is not None
         if isinstance(ovito_command, (str, bytes)) or (ovito_command is not None and not ovito_command):
             raise ValueError("ovito_command must be a nonempty sequence of command arguments")
         self.ovito_command = tuple(ovito_command) if ovito_command is not None else (sys.executable,)
     
+    def run_trial(self, atoms, event, directory, *, reference, sample_times_fs,
+                  cluster_cutoff_angstrom=None, describe_clusters=False, backend=None):
+        """Run one validated recoil and its fixed-cell Wigner–Seitz analysis."""
+        engine = backend or self.backend
+        if engine is None:
+            raise ValueError("A RecoilBackend is required")
+        match_structure(reference, atoms)
+        result = run_recoil(atoms, event, engine, directory, sample_times_fs=sample_times_fs)
+        occupancy = analyze_recoil(result, reference,
+                                   cluster_cutoff_angstrom=cluster_cutoff_angstrom,
+                                   describe_clusters=describe_clusters,
+                                   ovito_command=(resolve_command(self.ovito_command)
+                                                  if self._external_analysis else None))
+        return result, occupancy
+
     def set_work_dir(self, work_dir: PathLike) -> None:
         self.work_dir = Path(work_dir).resolve()
         print(f"[配置] 工作目录设定为: {self.work_dir}")
@@ -175,9 +223,8 @@ class TDESearch:
         """Analyze a cascade with the configured Python interpreter."""
         wd = work_dir or self.work_dir
         cd = cascade_dir or self.CASCADE_DIR
-        script_path = Path(__file__).resolve().with_name("defects_analyzer.py")
         command = [
-            *self.ovito_command, str(script_path),
+            *self.ovito_command, str(Path(__file__).resolve().with_name("defects_analyzer.py")),
             "--work_dir", str(wd),
             "--cascade_dir", str(wd / cd),
             "--energy", str(energy),
@@ -186,7 +233,7 @@ class TDESearch:
             command.extend(["--output_dir", str(output_dir)])
 
         try:
-            subprocess.run(command, check=True, capture_output=True, text=True)
+            subprocess.run(command, check=True, shell=False, capture_output=True, text=True)
         except subprocess.CalledProcessError as e:
             print(f"[错误] 缺陷分析脚本执行失败: \n{e.stderr}")
             raise
@@ -211,46 +258,102 @@ class TDESearch:
         run_relax(dirname=rd, **kwargs)
         return rd / "restart.xyz"
 
-    def run_cascade_simulation(self, energy: float, work_dir: Optional[Path] = None, 
-                               clean: bool = True, defects_analysis: bool = True, 
+    def run_cascade_simulation(self, energy: float, work_dir: Optional[Path] = None,
+                               clean: bool = True, defects_analysis: bool = True,
                                **kwargs) -> Tuple[int, str]:
-        wd = Path(work_dir) if work_dir is not None else self.work_dir
-        cascade_dir_name = self.get_unique_dir_id()
-        cascade_path = wd / cascade_dir_name
-        source = Path(kwargs["input_file"]).resolve() if kwargs.get("input_file") is not None else None
-        source_hash = hashlib.sha256(source.read_bytes()).hexdigest() if source is not None else None
-        run_cascade(
-            dirname=cascade_path, energy=energy, direction=self.direction, **kwargs
-        )
+        """Run a cascade and optionally require validated trajectory and occupancy.
 
-        frenkel_pairs = -1
-        if defects_analysis:
-            self.run_defects_analyzer(energy, wd, cascade_dir_name, output_dir=cascade_path)
-            frenkel_pairs = self.read_frenkel_pairs(cascade_path)
-        receipt = {
-            "case_id": cascade_dir_name,
-            "energy_ev": float(energy),
-            "direction_cartesian": self.direction.tolist(),
-            "mode": kwargs.get("mode", "replace"),
-            "input_file": str(source) if source is not None else None,
-            "input_sha256": source_hash,
-            "prepared_inputs_sha256": {
-                name: hashlib.sha256((cascade_path / name).read_bytes()).hexdigest()
-                for name in ("model.xyz", "run.in", "nep.txt")
-                if (cascade_path / name).is_file()
-            },
-            "frenkel_pairs": frenkel_pairs if defects_analysis else None,
+        GPUMD with defects_analysis=False runs the supplied input verbatim,
+        including protocols without a dump. It returns (-1, case) on success.
+        """
+        wd = Path(work_dir) if work_dir is not None else self.work_dir
+        case = self.get_unique_dir_id()
+        directory = wd / case
+        source = kwargs.pop("input_file", None)
+        mode = kwargs.pop("mode", "replace")
+        receipt = {"case_id": case, "energy_ev": float(energy), "mode": mode,
+                   "direction_cartesian": self.direction.tolist(),
+                   "input_file": None, "input_sha256": None}
+        count = -1
+        if source is None:
+            # Retain the extension point for externally prepared legacy cascades.
+            run_cascade(dirname=directory, energy=energy, direction=self.direction,
+                        mode=mode, **kwargs)
+            if defects_analysis:
+                self.run_defects_analyzer(energy, wd, case, output_dir=directory)
+                count = self.read_frenkel_pairs(directory)
+        else:
+            source = Path(source).resolve()
+            atoms = read_state(source, thermal=True)
+            if defects_analysis:
+                ref_path = Path(kwargs.pop("reference", source)).resolve()
+                reference = read_state(ref_path)
+                match_structure(reference, atoms)
+                receipt.update(reference=str(ref_path),
+                               reference_sha256=hashlib.sha256(ref_path.read_bytes()).hexdigest())
+            selection = {key: kwargs.pop(key) for key in
+                         ("index", "symbol", "candidate_indices", "random_select", "scaled_position")
+                         if key in kwargs}
+            index = select_pka(atoms, **selection)
+            fingerprint = thermal_fingerprint(atoms)
+            if kwargs.pop("center_pka", False):
+                shift = center_site(atoms, index)
+                if defects_analysis:
+                    reference.positions += shift
+                    reference.wrap()
+            backend = kwargs.pop("backend", self.backend)
+            grid = kwargs.pop("sample_times_fs", None)
+            if backend is None:
+                commands = kwargs.pop("run_in")
+                if defects_analysis and grid is None:
+                    commands, grid = _gpumd_schedule(commands)
+                backend = GPUMDBackend(
+                    commands, kwargs.pop("nep_path", None), kwargs.pop("executable", "gpumd"),
+                    extra_files=kwargs.pop("extra_files", None),
+                    expected_sha256=kwargs.pop("expected_sha256", None),
+                    input_policy=kwargs.pop("input_policy", None),
+                )
+            engine_only = not defects_analysis and isinstance(backend, GPUMDBackend)
+            if not engine_only and grid is None:
+                raise ValueError("A RecoilBackend requires explicit sample_times_fs")
+            event = RecoilEvent(index + 1, energy, self.direction, mode)
+            if engine_only:
+                prepared, ledger = _prepare_recoil(atoms, event)
+                backend.execute(prepared, directory)
+                receipt.update(ledger, status="engine_only", direction_cartesian=self.direction.tolist())
+            elif defects_analysis:
+                result, frames = self.run_trial(atoms, event, directory, backend=backend,
+                                                reference=reference, sample_times_fs=grid, **kwargs)
+                count = frames[-1].excess_atom_count
+                write_legacy_summary(wd, frames[-1], energy, directory)
+                receipt["occupancy_endpoint"] = asdict(frames[-1])
+            else:
+                result = run_recoil(atoms, event, backend, directory, sample_times_fs=grid)
+            receipt.update(input_file=str(source), input_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
+                           thermal_sha256=fingerprint, engine=backend.name, atom_id=event.atom_id,
+                           element=atoms[index].symbol)
+            if not engine_only:
+                receipt.update(sample_times_fs=[frame.time_fs for frame in result.frames],
+                               velocity_increment_energy_ev=result.velocity_increment_energy_ev,
+                               kinetic_energy_change_ev=result.kinetic_energy_change_ev,
+                               pka_kinetic_energy_change_ev=result.pka_kinetic_energy_change_ev,
+                               final_pka_energy_ev=result.final_pka_energy_ev)
+        receipt["prepared_inputs_sha256"] = {
+            name: hashlib.sha256((directory / name).read_bytes()).hexdigest()
+            for name in ("model.xyz", "run.in", "nep.txt", "in.lammps", "model.data")
+            if (directory / name).is_file()
         }
-        with (wd / f"{cascade_dir_name}.json").open("x", encoding="utf-8") as stream:
+        receipt["frenkel_pairs"] = count if defects_analysis else None
+        with (wd / f"{case}.json").open("x", encoding="utf-8") as stream:
             json.dump(receipt, stream, indent=2, allow_nan=False)
             stream.write("\n")
         if clean:
-            self.clean_directory(cascade_path)
-        return frenkel_pairs, cascade_dir_name
+            self.clean_directory(directory)
+        return count, case
 
     @staticmethod
     def _sample_set(inputs, n_samples):
-        if not isinstance(n_samples, (int, np.integer)) or n_samples <= 0:
+        if type(n_samples) is bool or not isinstance(n_samples, (int, np.integer)) or n_samples <= 0:
             raise ValueError("n_samples must be a positive integer")
         if inputs is None:
             return None, set()
@@ -259,7 +362,15 @@ class TDESearch:
         paths = tuple(Path(path) for path in inputs)
         if len(paths) != n_samples:
             raise ValueError("sample_inputs must contain exactly n_samples restart files")
-        hashes = {hashlib.sha256(path.read_bytes()).digest() for path in paths}
+        hashes = set()
+        for path in paths:
+            with path.open("rb") as stream:
+                first = stream.readline(256).strip()
+            # A legacy wrapper can supply opaque inputs. Native extxyz is
+            # always compared by physical state, independent of text metadata.
+            digest = (thermal_fingerprint(read_state(path, thermal=True)) if first.isdigit()
+                      else hashlib.sha256(path.read_bytes()).hexdigest())
+            hashes.add(digest)
         if len(hashes) != n_samples:
             raise ValueError("sample_inputs must contain distinct restart files")
         return paths, hashes
@@ -268,6 +379,8 @@ class TDESearch:
                            sample_inputs=None, **kwargs) -> float:
         """Return the observed fraction of samples with a Frenkel pair."""
         paths, _ = self._sample_set(sample_inputs, n_samples)
+        if paths is None and n_samples > 1:
+            raise ValueError("Independent repeats require distinct sample_inputs")
         if not kwargs.get("defects_analysis", True):
             raise ValueError("Frenkel-pair probability requires defect analysis")
         if paths is not None and "input_file" in kwargs:
@@ -398,6 +511,8 @@ class TDESearch:
         verify_paths, verify_hashes = self._sample_set(verification_inputs, verification_samples)
         if (search_paths is None) != (verify_paths is None) or search_hashes & verify_hashes:
             raise ValueError("Provide disjoint search and verification restart sets together")
+        if search_paths is None and "input_file" in kwargs:
+            raise ValueError("Independent verification requires disjoint thermal state pools")
         if search_paths is not None and "input_file" in kwargs:
             raise ValueError("Choose input_file or explicit restart sets")
 

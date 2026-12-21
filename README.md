@@ -8,11 +8,22 @@ neuroevolution potentials (NEP).
 
 ## Installation
 
-Requires Python 3.9 or later. Until the first PyPI release, run `python -m pip install .` from a repository checkout for the core library. After publication, install with
+Use Python 3.9 or newer. From a checkout, install the core library and
+check the historical direction counts without an engine or a platform account.
 
 ```bash
-python -m pip install tdekit
+python -m pip install .
+python - <<'PYTHON'
+from tdekit import generate_direction_table, generate_uniform_direction_table
+assert len(generate_direction_table(1)) == 13
+assert len(generate_uniform_direction_table(100)) == 50
+assert len(generate_direction_table(1, mode="full")) == 26
+PYTHON
 ```
+
+See [standalone use and migration](docs/recoil-workflow.md) or
+[独立使用与迁移](docs/recoil-workflow.zh.md) for raw GPUMD input, trusted
+shared potentials, external OVITO, direction modes and scientific changes.
 
 To run the regression suite from a repository checkout, install the source with
 the fitting and OVITO analysis dependencies.
@@ -24,10 +35,22 @@ python -m pip install -e ".[fit,analysis]"
 python -m unittest discover -s tests -v
 ```
 
-ASE and NumPy are sufficient for the core API. Install `tdekit[analysis]` in the
-Python environment that runs OVITO, and `tdekit[selection]` for NEP descriptor and
-force analysis. Install `tdekit[umap]` to use UMAP. MD engines and potential files are
-provided by the user.
+ASE and NumPy are sufficient for the core API. The analysis extra includes OVITO
+and spglib. An external `ovito_command` may use a separate Python environment
+with NumPy and OVITO. Install the selection extra for NEP descriptor and
+force analysis, and the umap extra for UMAP. Supply your own MD engines and
+potential files.
+
+## Restartable TDE jobs
+
+Use the [job contract and Si checks](docs/tde-job.md) or the
+[中文接口说明](docs/tde-job.zh.md) to prepare a GPUMD or LAMMPS job.
+Install the analysis extra for OVITO and optional symmetry reduction with
+spglib. The command below resumes accepted cases in the same work directory.
+
+```bash
+python -m tdekit.cli --config job.json --work-dir runs/scan
+```
 
 ## Guides
 

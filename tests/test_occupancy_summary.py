@@ -74,3 +74,33 @@ class DamageScanTests(unittest.TestCase):
         self.assertEqual(scan.upward_brackets_ev, ())
         with self.assertRaisesRegex(ValueError, "boolean"):
             scan_damage_probability(trials, observation_time_fs=5, damaged=lambda frame: 1)
+
+    def test_decrease_across_missing_energies_preserves_only_adjacent_brackets(self):
+        from tdekit._results import _scan
+        from tdekit.occupancy_summary import scan_damage_probability
+
+        cases = [
+            ([0, 1, None, 0, 1], [[0, 1], [3, 4]], True),
+            ([1, None, 0], [], True),
+            ([0, None, 1], [], False),
+            ([1, None, None, 0], [], True),
+            ([1, None, 1], [], False),
+            ([None, 1, None], [], False),
+            ([None, None], [], False),
+        ]
+        for probabilities, brackets, decrease in cases:
+            with self.subTest(probabilities=probabilities):
+                # Reverse the input so the comparison must follow energy order.
+                trials = [OccupancyTrial(e, "+x", "sample", None if n is None else
+                                         OccupancyFrame(2, 5, n, n, n, 0, (), ()))
+                          for e, n in reversed(list(enumerate(probabilities)))]
+                scan, = scan_damage_probability(trials, observation_time_fs=5,
+                                                damaged=lambda frame: frame.vacancy_count > 0)
+                self.assertEqual([p.probability for p in scan.points], probabilities)
+                self.assertIs(scan.observed_decrease, decrease)
+                self.assertEqual([list(pair) for pair in scan.upward_brackets_ev], brackets)
+                result = _scan(trials, 5, 0.5)
+                self.assertEqual(result["status"], "incomplete")
+                self.assertIs(result["observed_decrease"], decrease)
+                self.assertEqual(result["upward_brackets_eV"], brackets)
+                self.assertIsNone(result["precision_eV"])

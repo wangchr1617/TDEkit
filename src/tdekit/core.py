@@ -1,5 +1,4 @@
 import random
-import shutil
 import subprocess
 import numpy as np
 from pathlib import Path
@@ -7,8 +6,8 @@ from typing import List, Dict, Optional, Tuple, Union, Any
 from ase import Atoms, units
 from ase.io import read
 
-# 定义通用的路径类型提示
-PathLike = Union[str, Path]
+from ._execution import (Command, ExtraFiles, PathLike, resolve_command, staging_source,
+                         resolve_executable, stage_files, validate_extra_files)
 
 def write_run(parameters: List[str], filename: PathLike = 'run.in') -> None:
     """写入 GPUMD 的 run.in 配置文件。"""
@@ -157,7 +156,7 @@ def read_xyz(filename: PathLike) -> List[Atoms]:
                                 cell=cell, pbc=pbc, info=info))
     return frames
 
-def dump_xyz(f: Any, atoms: Atoms) -> None:
+def dump_xyz(f: Any, atoms: Atoms, *, precision: int = 8) -> None:
     """将 ASE Atoms 对象以扩展 XYZ 格式写入文件对象中。"""
     def is_valid_key(key: str) -> bool:
         return (key in atoms.info and 
@@ -202,11 +201,11 @@ def dump_xyz(f: Any, atoms: Atoms) -> None:
     groups = atoms.info.get('group')
     
     for i, atom in enumerate(atoms):
-        line = f"{atom.symbol:2} {atom.position[0]:>15.8e} {atom.position[1]:>15.8e} {atom.position[2]:>15.8e} {atom.mass:>15.8e}"
+        line = f"{atom.symbol:2} {atom.position[0]:>15.{precision}e} {atom.position[1]:>15.{precision}e} {atom.position[2]:>15.{precision}e} {atom.mass:>15.{precision}e}"
         if valid_keys['velocities'] and velocities is not None:
-            line += f" {velocities[i][0]:>15.8e} {velocities[i][1]:>15.8e} {velocities[i][2]:>15.8e}"
+            line += f" {velocities[i][0]:>15.{precision}e} {velocities[i][1]:>15.{precision}e} {velocities[i][2]:>15.{precision}e}"
         if valid_keys['forces'] and forces is not None:
-            line += f" {forces[i][0]:>15.8e} {forces[i][1]:>15.8e} {forces[i][2]:>15.8e}"
+            line += f" {forces[i][0]:>15.{precision}e} {forces[i][1]:>15.{precision}e} {forces[i][2]:>15.{precision}e}"
         if valid_keys['group'] and groups is not None:
             line += f" {groups[i]}"
         out_lines.append(line)
@@ -252,6 +251,31 @@ def read_restart(filename: PathLike) -> Atoms:
         return Atoms(symbols=symbols, positions=positions, masses=masses, 
                      cell=cell, pbc=pbc, info=info)
           
+def select_pka(atoms, *, index=None, symbol=None, candidate_indices=None, random_select=False,
+               scaled_position=(0.5, 0.5, 0.5)):
+    """Select a zero-based ASE site, preserving the GPUMD selection options."""
+    candidates = ([index] if index is not None else list(candidate_indices)
+                  if candidate_indices is not None else list(range(len(atoms))))
+    if any(not isinstance(i, (int, np.integer)) or isinstance(i, (bool, np.bool_))
+           or not 0 <= i < len(atoms) for i in candidates):
+        raise IndexError("Invalid PKA site index")
+    if symbol is not None:
+        candidates = [i for i in candidates if atoms[i].symbol == symbol]
+    if not candidates:
+        raise ValueError("No PKA site matches the requested selection")
+    if index is not None or random_select:
+        return int(candidates[0] if index is not None else random.choice(candidates))
+    target = np.asarray(scaled_position) @ atoms.cell.array
+    return int(candidates[np.argmin(np.linalg.norm(atoms.positions[candidates] - target, axis=1))])
+
+
+def center_site(atoms, index):
+    shift = 0.5 * atoms.cell.array.sum(axis=0) - atoms.positions[index]
+    atoms.positions += shift
+    atoms.wrap()
+    return shift
+
+
 def set_pka(atoms: Atoms, 
             energy: float, 
             direction: Union[List[float], np.ndarray], 
@@ -279,7 +303,7 @@ def set_pka(atoms: Atoms,
     """
     if mode not in {"replace", "impulse"}:
         raise ValueError("mode must be 'replace' or 'impulse'")
-    if not np.isfinite(energy) or energy < 0:
+    if isinstance(energy, (bool, np.bool_)) or not np.isfinite(energy) or energy < 0:
         raise ValueError("energy must be finite and nonnegative")
     current_vels = np.asarray(atoms.info.get("velocities"), dtype=float)
     if current_vels.shape != (len(atoms), 3) or not np.isfinite(current_vels).all():
@@ -298,50 +322,11 @@ def set_pka(atoms: Atoms,
         raise ValueError("direction must have a finite, nonzero norm")
     direction = direction / dir_norm
 
-    all_indices = list(range(len(atoms)))
-    
-    if candidate_indices is not None:
-        pass
-    elif symbol is not None:
-        element_indices = [i for i, atom in enumerate(atoms) if atom.symbol == symbol]
-        if not element_indices:
-            raise ValueError(f"系统中未找到符号为 {symbol} 的原子。")
-        candidate_indices = element_indices
-    else:
-        candidate_indices = all_indices
-    
-    # 确定 PKA 原子索引
-    if index is not None:
-        if not (0 <= index < len(atoms)):
-            raise IndexError(f"指定的索引 {index} 超出范围 [0, {len(atoms)-1}]")
-        if symbol is not None and atoms[index].symbol != symbol:
-            raise ValueError(f"索引 {index} 处的原子为 {atoms[index].symbol}，期望值为 {symbol}")        
-        selected_index = index
-        print(f"[PKA 选择] 使用指定索引: {index} (元素: {atoms[index].symbol})")    
-    else:
-        if random_select:
-            selected_index = random.choice(candidate_indices)
-            print(f"[PKA 选择] 随机选取索引: {selected_index} (元素: {atoms[selected_index].symbol})")
-        else:
-            cell = atoms.get_cell()
-            target_positions = sum(c * r for c, r in zip(cell, scaled_position))
-            distances_sq = np.sum((atoms.positions[candidate_indices] - target_positions)**2, axis=1)
-            min_idx = np.argmin(distances_sq)
-            selected_index = candidate_indices[min_idx]            
-            min_distance = np.sqrt(distances_sq[min_idx])
-            print(f"[PKA 选择] 选取最接近目标的原子索引: {selected_index} "
-                  f"(元素: {atoms[selected_index].symbol}, 距离目标: {min_distance:.3f} Å)")
-
-    # 体系平移操作
+    selected_index = select_pka(atoms, index=index, symbol=symbol,
+                                candidate_indices=candidate_indices, random_select=random_select,
+                                scaled_position=scaled_position)
     if center_pka:
-        cell = atoms.get_cell()
-        inv_cell = np.linalg.inv(cell.T)
-        scaled_pos = np.dot(atoms.positions[selected_index], inv_cell)
-        translation_vector = np.array([0.5, 0.5, 0.5]) - scaled_pos
-        cart_translation = np.dot(translation_vector, cell)
-        atoms.positions += cart_translation
-        atoms.wrap()
-        print(f"[PKA 平移] 系统已平移，使原子 {selected_index} 位于中心。位移向量: {cart_translation}")
+        center_site(atoms, selected_index)
 
     mass = masses[selected_index]
     velocities = current_vels.copy()
@@ -349,29 +334,12 @@ def set_pka(atoms: Atoms,
         delta_v = units.fs * np.sqrt(2 * energy / mass) * direction
         velocities[selected_index] += delta_v
     else:
-        # Preserve the historical replacement conversion and momentum protocol.
-        replacement = np.sqrt(2 * energy / mass) / 10.18 * direction
+        # Set the exact final PKA energy and preserve total momentum.
+        replacement = units.fs * np.sqrt(2 * energy / mass) * direction
         delta_momentum = (current_vels[selected_index] - replacement) * mass
         velocities += delta_momentum / ((len(atoms) - 1) * masses[:, None])
         velocities[selected_index] = replacement
     atoms.info["velocities"] = velocities
-    v_pka = velocities[selected_index]
-
-    print("-" * 30)
-    print(f"PKA 设置完毕 | 能量: {energy} eV")
-    print(f"Index:    {selected_index}")
-    print(f"Symbol:   {atoms[selected_index].symbol}")
-    print(f"Position: {atoms[selected_index].position[0]:.6f}, {atoms[selected_index].position[1]:.6f}, {atoms[selected_index].position[2]:.6f}")
-    print(f"Mass:     {atoms[selected_index].mass:.2f}")
-    print(f"Velocity: {v_pka[0]:.6f}, {v_pka[1]:.6f}, {v_pka[2]:.6f}")
-    print("-" * 30, flush=True)
-
-def resolve_executable(executable: PathLike) -> str:
-    """Resolve an executable before changing the subprocess working directory."""
-    resolved = shutil.which(str(executable))
-    if resolved is None:
-        raise FileNotFoundError(f"Executable not found: {executable}")
-    return str(Path(resolved).resolve())
 
 
 def run_gpumd(atoms: Atoms,
@@ -379,27 +347,47 @@ def run_gpumd(atoms: Atoms,
               run_in: List[str],
               nep_path: Optional[PathLike] = None,
               *,
-              executable: PathLike = "gpumd",
+              executable: Command = "gpumd",
+              extra_files: ExtraFiles = None,
+              expected_sha256=None,
+              input_policy: Optional[str] = None,
               **kwargs) -> None:
-    """Write a GPUMD case and execute it in an isolated working directory."""
-    engine = resolve_executable(executable)
-    potential = Path(nep_path) if nep_path is not None else Path("nep.txt")
-    if (nep_path is not None or any(
-        line.split("#", 1)[0].split()[:2] == ["potential", "nep.txt"]
-        for line in run_in
-    )) and not potential.is_file():
-        raise FileNotFoundError(f"Potential file not found: {potential}")
+    """Stage GPUMD inputs. By default only the legacy NEP path permits links."""
+    engine = resolve_command(executable)
+    files = validate_extra_files(extra_files, input_policy="managed" if input_policy is None
+                                 else input_policy)
+    # The original native API copied an existing cwd/nep.txt even when a
+    # custom protocol referenced it indirectly. Managed jobs never probe cwd.
+    run_in = list(run_in)
+    default_nep = Path("nep.txt")
+    if (nep_path is None and input_policy is None and expected_sha256 is None
+            and default_nep.is_file()):
+        nep_path = default_nep
+    for line in run_in:
+        tokens = line.partition("#")[0].split()
+        if len(tokens) < 2 or tokens[0] != "potential":
+            continue
+        # Normalize repeated "./" lexically, without looking up user paths.
+        name = Path(tokens[1])
+        if input_policy == "managed":
+            if str(name) not in files and not (name == default_nep and nep_path is not None):
+                raise ValueError("Managed GPUMD requires explicit nep_path or staged extra_files")
+        elif name == default_nep and nep_path is None:
+            nep_path = default_nep
+    if nep_path is not None:
+        files["nep.txt"] = staging_source(Path(nep_path), input_policy="trusted" if input_policy is None
+                                          else input_policy)
 
     directory = Path(dirname)
     directory.mkdir(parents=True, exist_ok=False)
-    if potential.is_file():
-        shutil.copyfile(potential, directory / "nep.txt")
+    stage_files(directory, files, expected_sha256=expected_sha256)
 
     write_run(run_in, directory / "run.in")
     with (directory / "model.xyz").open("w", encoding="utf-8") as model:
-        dump_xyz(model, atoms)
+        dump_xyz(model, atoms, precision=16)
     with (directory / "gpumd.out").open("w", encoding="utf-8") as log:
-        subprocess.run([engine], cwd=directory, stdout=log, stderr=subprocess.STDOUT, check=True)
+        subprocess.run(engine, cwd=directory, stdout=log, stderr=subprocess.STDOUT,
+                       shell=False, check=True)
 
 def run_cascade(dirname: PathLike, 
                 input_file: Optional[PathLike] = None, 

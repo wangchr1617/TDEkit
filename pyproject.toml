@@ -19,7 +19,7 @@ classifiers = [
 dependencies = ["ase>=3.23", "numpy>=1.23"]
 
 [project.optional-dependencies]
-analysis = ["ovito"]
+analysis = ["ovito", "spglib>=2.4"]
 fit = ["scipy"]
 selection = ["calorine", "matplotlib", "scipy", "scikit-learn"]
 umap = ["umap-learn"]

@@ -1,5 +1,9 @@
 """Frame-resolved Wigner–Seitz occupancy using the optional OVITO backend."""
 
+import gzip
+import shutil
+import tempfile
+from contextlib import contextmanager
 from collections import Counter, deque
 from dataclasses import dataclass
 from pathlib import Path
@@ -132,15 +136,82 @@ def _cluster_sites(sites, reference, cutoff, describe):
     return tuple(clusters)
 
 
+def _gzip_input(path):
+    with Path(path).open("rb") as stream:
+        return stream.read(2) == b"\x1f\x8b"
+
+
+@contextmanager
+def _ovito_source(path):
+    # OVITO 3.17 selects gzip by suffix. Keep the original untouched and
+    # copy compressed bytes only if the extension disagrees with the magic.
+    path = Path(path)
+    compressed = _gzip_input(path)
+    if compressed == (path.suffix == ".gz"):
+        yield path
+    else:
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp) / ("trajectory.gz" if compressed else "trajectory")
+            shutil.copyfile(path, copy)
+            yield copy
+
+
+def _clock_scale(path, time_unit):
+    # OVITO exposes ITEM: TIME in native units. A LAMMPS step number has
+    # no time unit and must never stand in for the physical clock.
+    opener = gzip.open if _gzip_input(path) else open
+    with opener(path, "rb") as stream:
+        header = stream.readline(256).strip()
+        unit = stream.readline(256).strip() if header == b"ITEM: UNITS" else None
+    expected = {b"metal": "ps", b"real": "fs"}.get(unit)
+    if unit is not None and expected is None:
+        raise ValueError("Unsupported LAMMPS dump unit style")
+    if expected and time_unit and time_unit != expected:
+        raise ValueError("Time unit conflicts with the LAMMPS dump header")
+    if time_unit is None:
+        if header.startswith(b"ITEM:") and expected is None:
+            raise ValueError("LAMMPS dump requires a known time unit")
+        time_unit = expected or "fs"
+    if time_unit not in {"ps", "fs"}:
+        raise ValueError("Expected time_unit fs or ps")
+    return 1000.0 if time_unit == "ps" else 1.0
+
+
+def _trajectory_species(particles, site_species, type_map):
+    species = _species(particles)
+    numeric = all(label.isdecimal() for label in set(species))
+    if type_map is None:
+        if numeric != all(label.isdecimal() for label in set(site_species)):
+            raise ValueError("Numeric and named species require an explicit type_map")
+        return species
+    if (not numeric or not isinstance(type_map, (list, tuple))
+            or any(not isinstance(name, str) or not name for name in type_map)
+            or len(set(type_map)) != len(type_map) or set(type_map) != set(site_species)):
+        raise ValueError("Expected a complete type_map in LAMMPS type order")
+    ids = species.astype(int)
+    if np.any(ids < 1) or np.any(ids > len(type_map)):
+        raise ValueError("Trajectory type outside type_map")
+    return np.asarray(type_map)[ids - 1]
+
+
 def analyze_occupancy(trajectory, *, reference, map_to_reference=False,
-                      cluster_cutoff_angstrom=None, describe_clusters=False) -> Iterator[OccupancyFrame]:
+                      cluster_cutoff_angstrom=None, describe_clusters=False,
+                      time_unit=None, type_map=None) -> Iterator[OccupancyFrame]:
     """Yield one occupancy summary per frame using a single reference structure.
 
     Antisites are singly occupied sites with a species mismatch. Reported
     identifiers come from the inputs. The reader does not synthesize IDs.
-    Time is read from the GPUMD-compatible Time attribute in fs, when present.
+    GPUMD Time is in fs. LAMMPS metal uses ps and real uses fs (also for gzip).
+    Supply type_map in type-ID order for numeric particle types and a named reference.
     Optional clustering uses reference-site distances within each defect kind.
     """
+    with _ovito_source(trajectory) as source:
+        yield from _occupancy_frames(source, reference, map_to_reference, cluster_cutoff_angstrom,
+                                     describe_clusters, time_unit, type_map)
+
+
+def _occupancy_frames(trajectory, reference, map_to_reference, cluster_cutoff_angstrom,
+                      describe_clusters, time_unit, type_map):
     try:
         from ovito.io import import_file
         from ovito.modifiers import WignerSeitzAnalysisModifier
@@ -154,6 +225,7 @@ def analyze_occupancy(trajectory, *, reference, map_to_reference=False,
         if not np.isfinite(cluster_cutoff_angstrom) or cluster_cutoff_angstrom <= 0:
             raise ValueError("Expected a positive finite cluster cutoff in Å")
 
+    scale = _clock_scale(trajectory, time_unit)
     pipeline = import_file(str(Path(trajectory)))
     modifier = WignerSeitzAnalysisModifier(output_displaced=True)
     modifier.reference = FileSource()
@@ -175,7 +247,7 @@ def analyze_occupancy(trajectory, *, reference, map_to_reference=False,
         data = pipeline.compute(frame)
         particles = data.particles
         indices = np.asarray(particles["Site Index"])
-        species = _species(particles)
+        species = _trajectory_species(particles, site_species, type_map)
         ids = _identifiers(particles)
         counts = np.bincount(indices, minlength=len(site_species))
         antisite = np.zeros(len(counts), dtype=bool)
@@ -196,8 +268,10 @@ def analyze_occupancy(trajectory, *, reference, map_to_reference=False,
             sites, ref, cluster_cutoff_angstrom, describe_clusters
         )
         time = data.attributes.get("Time")
+        if time is not None and not np.isfinite(float(time) * scale):
+            raise ValueError("Nonfinite trajectory time")
         yield OccupancyFrame(
-            frame, None if time is None else float(time),
+            frame, None if time is None else float(time) * scale,
             int(np.count_nonzero(counts == 0)), int(np.count_nonzero(counts > 1)),
             int(np.maximum(counts - 1, 0).sum()), int(antisite.sum()), tuple(sites), clusters,
         )

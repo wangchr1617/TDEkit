@@ -36,6 +36,16 @@ receipt records the increment energy and total kinetic energy change
 calculated from the prepared state. Explicit `atoms.info["velocities"]`
 in Å/fs take precedence over ASE momenta.
 
+For the GPUMD 5.9.1 commands see [TDE jobs](tde-job.md). The example
+above uses GPUMD 5.3. All native runners accept a single executable path
+or a sequence such as `["mpirun", "-np", "2", "/opt/lmp"]`. Use
+`extra_files={"Si.sw": "potentials/Si.sw"}` to stage an additional file.
+The caller is responsible for the native commands. Input filenames and
+receipts are reserved and the destination must be a new directory.
+The `replace` conversion uses ASE units for the exact final PKA kinetic
+energy. The receipt also reports the change of that atom's kinetic energy
+separately from the change of the whole system.
+
 ## Backend output requirements
 
 | Backend | Output read by the unified interface |

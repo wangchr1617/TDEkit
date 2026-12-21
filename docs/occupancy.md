@@ -17,8 +17,15 @@ homogeneous cell deformation before site assignment. Use consistent
 species names across inputs, or consistent numeric type IDs for unnamed
 types. The iterator processes frames individually and records the
 reference index and available input identifiers for defective sites.
-A missing identifier remains unset. The optional `Time` attribute is
-interpreted as femtoseconds.
+A missing identifier remains unset. The GPUMD `Time` attribute is in fs. A LAMMPS metal
+dump has its native `ITEM: TIME` in ps, converted to fs by the reader.
+A `real` dump records fs directly. Unknown declared styles are rejected.
+Set `time_unit` explicitly for missing headers. Gzip is recognized by its magic
+bytes. If the extension disagrees, OVITO receives a temporary copy.
+For numeric LAMMPS types and a named reference pass the complete element
+list in type order as `type_map=["Ge", "Te"]`. The raw dump and its
+reference must share a Cartesian basis. The [job CLI](tde-job.md) first
+restores the ASE input basis, species, physical clock and atom IDs.
 
 The output distinguishes vacant sites, overoccupied sites, excess atoms
 and singly occupied sites with a species mismatch. These are occupancy
@@ -98,7 +105,8 @@ repeat IDs, and a pointwise 95% Wilson interval for the observed fraction.
 A threshold bracket is reported for each adjacent sampled energy pair
 that crosses the chosen probability upwards. List planned energies with
 unavailable outcomes explicitly to prevent bracketing across them.
-Observed decreases between adjacent measured probabilities are flagged.
+The decrease flag compares successive available estimates in energy order,
+including across gaps. It makes no claim of statistical significance.
 Brackets describe sampled crossings of the point estimates. They are
 not confidence intervals on the physical TDE.
 

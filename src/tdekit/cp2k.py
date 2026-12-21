@@ -7,7 +7,8 @@ from pathlib import Path
 import numpy as np
 from ase import Atoms, units
 
-from .core import PathLike, resolve_executable, write_run
+from ._execution import Command, ExtraFiles, PathLike, resolve_command, stage_files, validate_extra_files
+from .core import resolve_executable as resolve_executable, write_run
 
 STATE_INCLUDE = '@INCLUDE "tdekit-state.inc"'
 
@@ -45,20 +46,24 @@ def run_cp2k(
     dirname: PathLike,
     input_text: str,
     *,
-    executable: PathLike = "cp2k.psmp",
+    executable: Command = "cp2k.psmp",
+    extra_files: ExtraFiles = None,
+    input_policy: str = "managed",
 ) -> None:
     """Run a user-supplied CP2K input containing the TDEkit SUBSYS include."""
     if [line.strip() for line in input_text.splitlines()].count(STATE_INCLUDE) != 1:
         raise ValueError(f"Include {STATE_INCLUDE} once inside FORCE_EVAL / SUBSYS")
-    engine = resolve_executable(executable)
+    engine = resolve_command(executable)
+    files = validate_extra_files(extra_files, input_policy=input_policy)
     directory = Path(dirname)
     directory.mkdir(parents=True, exist_ok=False)
+    stage_files(directory, files)
     write_cp2k_state(atoms, directory / "tdekit-state.inc")
     (directory / "recoil.inp").write_text(input_text, encoding="utf-8")
     log_path = directory / "cp2k.out"
     with log_path.open("w", encoding="utf-8") as log:
-        subprocess.run([engine, "-i", "recoil.inp"], cwd=directory, stdout=log,
-                       stderr=subprocess.STDOUT, check=True)
+        subprocess.run([*engine, "-i", "recoil.inp"], cwd=directory, stdout=log,
+                       stderr=subprocess.STDOUT, shell=False, check=True)
     with log_path.open(encoding="utf-8", errors="replace") as log:
         completed = False
         for line in log:

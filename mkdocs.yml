@@ -71,6 +71,7 @@ plugins:
             Ge–Te repulsion: Ge–Te 短程排斥
             Development preview: 开发版预览
             Recoil simulations: 反冲模拟
+            TDE job and recovery: TDE 作业与恢复
             Single recoil: 单次反冲
             Recoil workflow: 反冲工作流
             Lattice occupancy: 晶格占位
@@ -111,6 +112,7 @@ nav:
     - Damage probability: damage_scan.md
     - Ge–Te repulsion: pair_force.md
   - Recoil simulations:
+    - TDE job and recovery: tde-job.md
     - Single recoil: single-recoil.md
     - Recoil workflow: recoil-workflow.md
     - Lattice occupancy: occupancy.md

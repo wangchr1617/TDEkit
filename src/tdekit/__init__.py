@@ -1,5 +1,8 @@
 from .tde import generate_direction_table, generate_uniform_direction_table, save_direction_table_to_csv, read_direction_table_from_csv
 from .tde import TDESearch
+from .directions import cartesian_direction, direction_orbits
+from .states import thermal_fingerprint
+from ._job import inspect_job
 from importlib import import_module
 
 __version__ = "1.0.0"
@@ -7,6 +10,7 @@ __author__ = "Changrui Wang <wangchr1617@gmail.com>, Yidong Li <liyidong2023@bua
 __license__ = "MIT"
 
 __all__ = [
+    "inspect_job", "cartesian_direction", "direction_orbits", "thermal_fingerprint",
     "TDESearch", "generate_direction_table", "generate_uniform_direction_table",
     "save_direction_table_to_csv", "read_direction_table_from_csv", "ForceAnalyzer",
     "FarthestPointSample", "DescriptorAnalyzer",

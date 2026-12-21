@@ -33,6 +33,9 @@ From a checkout, run `python -m pip install .` or `python -m pip install -e ".[f
 
 ## Start with a control
 
+See the [single-job CLI](tde-job.md) for paired or independent sampling,
+symmetry reduction, two runnable Si checks and safe recovery.
+
 1. Use the [single-recoil interface](single-recoil.md) to check a zero-energy control and a known impulse. Confirm that the engine reports the prepared state at time zero.
 2. Choose a [recoil protocol](recoil-workflow.md), then measure [site occupancy](occupancy.md) at a fixed time across independent repeats. A single damaged trajectory cannot establish a probability threshold.
 3. Review the [validation record](validation.md) before extending a short software check to a material study.

@@ -3,16 +3,18 @@
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable, Optional, Protocol, Sequence
+from typing import Iterable, Mapping, Optional, Protocol, Sequence
 
 import numpy as np
 from ase import Atoms, units
 
 from ._recoil_io import (RecoilFrame, check_cp2k_md_input, read_cp2k_frames,
                          read_gpumd_frames, read_lammps_frames)
-from .core import PathLike, run_gpumd, set_pka
+from ._execution import Command, ExtraFiles, PathLike
+from .core import run_gpumd, set_pka
 from .cp2k import run_cp2k
 from .lammps import run_lammps
+from .states import velocities_fs
 
 __all__ = ["RecoilEvent", "RecoilFrame", "RecoilResult", "RecoilBackend",
            "GPUMDBackend", "LAMMPSBackend", "CP2KBackend", "run_recoil"]
@@ -38,6 +40,8 @@ class RecoilResult:
     frames: tuple[RecoilFrame, ...]
     velocity_increment_energy_ev: float
     kinetic_energy_change_ev: float
+    pka_kinetic_energy_change_ev: Optional[float] = None
+    final_pka_energy_ev: Optional[float] = None
 
 
 class RecoilBackend(Protocol):
@@ -61,12 +65,21 @@ def _require_footer(directory, name, marker):
 class GPUMDBackend:
     commands: Sequence[str]
     nep_path: Optional[PathLike] = None
-    executable: PathLike = "gpumd"
+    executable: Command = "gpumd"
+    extra_files: ExtraFiles = None
+    expected_sha256: Optional[Mapping[str, str]] = None
+    input_policy: Optional[str] = None
     name: str = field(default="gpumd", init=False)
     identity: str = field(default="output_order", init=False)
 
+    def execute(self, atoms, directory):
+        """Run unmodified native GPUMD input without claiming trajectory acceptance."""
+        run_gpumd(atoms, directory, list(self.commands), self.nep_path, executable=self.executable,
+                  extra_files=self.extra_files, expected_sha256=self.expected_sha256,
+                  input_policy=self.input_policy)
+
     def run(self, atoms, directory):
-        run_gpumd(atoms, directory, list(self.commands), self.nep_path, executable=self.executable)
+        self.execute(atoms, directory)
         _require_footer(directory, "gpumd.out", "Finished running GPUMD.")
         return read_gpumd_frames(directory / "dump.xyz")
 
@@ -74,12 +87,18 @@ class GPUMDBackend:
 @dataclass(frozen=True)
 class LAMMPSBackend:
     commands: Sequence[str]
-    executable: PathLike = "lmp"
+    executable: Command = "lmp"
+    extra_files: ExtraFiles = None
+    expected_sha256: Optional[Mapping[str, str]] = None
+    input_policy: str = "managed"
+    before_read: Sequence[str] = ()
     name: str = field(default="lammps", init=False)
     identity: str = field(default="explicit_id", init=False)
 
     def run(self, atoms, directory):
-        run_lammps(atoms, directory, self.commands, executable=self.executable)
+        run_lammps(atoms, directory, self.commands, executable=self.executable,
+                  extra_files=self.extra_files, expected_sha256=self.expected_sha256,
+                  input_policy=self.input_policy, before_read=self.before_read)
         _require_footer(directory, "lammps.out", "Total wall time:")
         return read_lammps_frames(directory / "trajectory.dump", atoms)
 
@@ -88,7 +107,9 @@ class LAMMPSBackend:
 class CP2KBackend:
     input_text: str
     project: str = "recoil"
-    executable: PathLike = "cp2k.psmp"
+    executable: Command = "cp2k.psmp"
+    extra_files: ExtraFiles = None
+    input_policy: str = "managed"
     name: str = field(default="cp2k", init=False)
     identity: str = field(default="output_order", init=False)
 
@@ -96,7 +117,8 @@ class CP2KBackend:
         if not self.project or Path(self.project).name != self.project or self.project == "..":
             raise ValueError("Expected a CP2K project name without path components")
         check_cp2k_md_input(self.input_text)
-        run_cp2k(atoms, directory, self.input_text, executable=self.executable)
+        run_cp2k(atoms, directory, self.input_text, executable=self.executable,
+                  extra_files=self.extra_files, input_policy=self.input_policy)
         log = _require_footer(directory, "cp2k.out", "PROGRAM ENDED AT")
         if "SCF run converged" not in log:
             raise ValueError("No converged CP2K SCF record")
@@ -132,21 +154,8 @@ def _accept_frames(frames, expected_times, state, expected_velocities):
         raise ValueError("Initial trajectory velocities differ from the prescribed recoil")
 
 
-def run_recoil(atoms: Atoms, event: RecoilEvent, backend: RecoilBackend,
-               directory: PathLike, *, sample_times_fs: Sequence[float]) -> RecoilResult:
-    """Apply one recoil, run an engine and accept its sampled trajectory.
-
-    The declared time grid starts at zero and is compared to engine output.
-    Use ASE momenta or explicitly provide velocities in Å/fs through
-    atoms.info["velocities"]. Input structures are left untouched.
-    """
-    target = Path(directory).resolve()
-    if target.exists():
-        raise FileExistsError(target)
-    times = np.asarray(sample_times_fs, dtype=float)
-    if (times.ndim != 1 or len(times) < 2 or times[0] != 0
-            or not np.isfinite(times).all() or np.any(np.diff(times) <= 0)):
-        raise ValueError("Expected strictly increasing sample times starting at zero")
+def _prepare_recoil(atoms, event):
+    """Build the initial condition and energy ledger, independent of engine output."""
     if (not isinstance(event.atom_id, (int, np.integer)) or isinstance(event.atom_id, bool)
             or not 1 <= event.atom_id <= len(atoms)):
         raise ValueError("atom_id must be a 1-based input atom ID")
@@ -155,10 +164,8 @@ def run_recoil(atoms: Atoms, event: RecoilEvent, backend: RecoilBackend,
         raise ValueError("Expected finite positions and a right-handed three-dimensional cell")
 
     state = atoms.copy()
-    initial = state.info.get("velocities")
-    if initial is None and state.has("momenta"):
-        initial = state.get_velocities() * units.fs
-    state.info["velocities"] = np.asarray(initial, dtype=float).copy()
+    initial = velocities_fs(state)
+    state.info["velocities"] = initial.copy()
     direction = np.asarray(event.direction, dtype=float)
     set_pka(state, event.energy_ev, direction, index=int(event.atom_id) - 1, mode=event.mode)
     expected_velocities = state.info["velocities"].copy()
@@ -169,18 +176,46 @@ def run_recoil(atoms: Atoms, event: RecoilEvent, backend: RecoilBackend,
     increment = float(0.5 * masses[index, 0] * np.sum((after[index] - before[index])**2))
     change = float(0.5 * np.sum(masses * (after - before) * (after + before)))
 
-    frames = tuple(backend.run(state.copy(), target))
-    _accept_frames(frames, times, state, expected_velocities)
-    receipt = {
-        "status": "validated", "engine": backend.name, "atom_identity": backend.identity,
+    initial_pka = float(0.5 * masses[index, 0] * np.sum(before[index] ** 2))
+    final_pka = float(0.5 * masses[index, 0] * np.sum(after[index] ** 2))
+    return state, {
         "atom_id": int(event.atom_id), "element": state[index].symbol,
         "mode": event.mode, "requested_energy_ev": float(event.energy_ev),
         "direction_cartesian": (direction / np.linalg.norm(direction)).tolist(),
         "velocity_increment_energy_ev": increment, "kinetic_energy_change_ev": change,
+        "initial_pka_energy_ev": initial_pka, "final_pka_energy_ev": final_pka,
+        "pka_kinetic_energy_change_ev": final_pka - initial_pka,
+    }
+
+
+def run_recoil(atoms: Atoms, event: RecoilEvent, backend: RecoilBackend,
+               directory: PathLike, *, sample_times_fs: Sequence[float]) -> RecoilResult:
+    """Apply one recoil, run an engine and accept its sampled trajectory.
+
+    The declared time grid starts at zero and is compared to engine output.
+    Use ASE momenta or explicitly provide velocities in Å/fs through
+    atoms.info["velocities"]. Input structures are left untouched.
+    """
+    target = Path(directory).resolve()
+    if target.exists() or Path(directory).is_symlink():
+        raise FileExistsError(target)
+    times = np.asarray(sample_times_fs, dtype=float)
+    if (times.ndim != 1 or len(times) < 2 or times[0] != 0
+            or not np.isfinite(times).all() or np.any(np.diff(times) <= 0)):
+        raise ValueError("Expected strictly increasing sample times starting at zero")
+    state, ledger = _prepare_recoil(atoms, event)
+    expected_velocities = state.info["velocities"].copy()
+    frames = tuple(backend.run(state.copy(), target))
+    _accept_frames(frames, times, state, expected_velocities)
+    receipt = {
+        "schema_version": 1, "kind": "recoil", "status": "validated",
+        "engine": backend.name, "atom_identity": backend.identity, **ledger,
         "sample_times_fs": [float(frame.time_fs) for frame in frames],
         "natoms": len(state),
     }
     payload = json.dumps(receipt, allow_nan=False, indent=2) + "\n"
     with (target / "recoil.json").open("x", encoding="utf-8") as stream:
         stream.write(payload)
-    return RecoilResult(target, backend.name, backend.identity, frames, increment, change)
+    return RecoilResult(target, backend.name, backend.identity, frames,
+                        ledger["velocity_increment_energy_ev"], ledger["kinetic_energy_change_ev"],
+                        ledger["pka_kinetic_energy_change_ev"], ledger["final_pka_energy_ev"])
