@@ -503,8 +503,26 @@ class JobTests(unittest.TestCase):
         env = {"TDEKIT_TRUSTED_RECEIPT": str(approved), "TDEKIT_TRUSTED_SHA256": digest(approved)}
         with patch.dict(os.environ, env):
             result = self.run_config()
-            self.assertFalse(result["exploratory"])
+            self.assertTrue(result["md_validated"])
+            self.assertTrue(result["irradiation_validated"])
+            self.assertFalse(result["credibility"]["threshold_established"])
+            self.assertTrue(result["credibility"]["exploratory"])
+            self.assertTrue(result["exploratory"])
             self.assertEqual(result, self.run_config())
+            # Pre-release v1 summaries used the receipt's flag even when
+            # the nested statistical assessment remained exploratory.
+            from tdekit._files import atomic_json
+            path = self.work / "tde_summary.json"
+            legacy = {**result, "exploratory": False}
+            for nested in (True, False):
+                if not nested:
+                    legacy.pop("credibility")
+                atomic_json(path, legacy)
+                previous = digest(path)
+                self.assertEqual(self.run_config(), legacy)
+                self.assertEqual(digest(path), previous)
+            atomic_json(path, {**legacy, "md_validated": False})
+            self.assertEqual(self.run_config(), result)
             self.assertEqual(self.calls(), 1)
         with self.assertRaisesRegex(ValueError, "trusted site"):
             self.run_config()
@@ -589,3 +607,146 @@ class JobTests(unittest.TestCase):
                     inspect_job(self.config)
         self.assertFalse(self.work.exists())
         self.assertEqual(self.calls(), 0)
+
+    def test_standalone_mace_builds_v1_fields_without_changing_trust(self):
+        from tdekit import standalone_mace
+
+        model, manifest, path = self.configure_mliap()
+
+        def fields(gpus, expected=digest(model)):
+            return standalone_mace(self.root, path.name, elements=["Si"],
+                                   artifact_sha256=expected, executable=sys.executable, gpus=gpus)
+
+        self.assertEqual(fields(1)["command"], [sys.executable, *self.job["command"][3:]])
+        self.assertEqual(fields(1)["potential"], self.job["potential"])
+        self.job.update(fields(2))
+        self.assertEqual(self.job["command"][4], "2")
+        self._inspect_local_config()
+        with self.assertRaisesRegex(ValueError, "trust-model"):
+            run_job(self.config, self.work, standalone=True)
+        with patch.dict(os.environ, {"TDEKIT_TRUSTED_SHA256": "1"*64}):
+            with self.assertRaisesRegex(ValueError, "managed receipt"):
+                fields(1)
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            fields(1, digest(path))
+        for invalid in (0, True, -1, 1.5):
+            with self.assertRaisesRegex(ValueError, "GPU count"):
+                fields(invalid)
+        manifest.update(interface="libtorch")
+        write_json(path, manifest)
+        self.job.update(fields(1))
+        self.assertNotIn("-pk", self.job["command"])
+        self._inspect_local_config()
+        write_json(path, {**manifest, "accelerator": "cpu"})
+        with self.assertRaisesRegex(ValueError, "CPU"):
+            fields(1)
+        self.job.update(fields(0))
+        self.assertEqual(self.job["command"], [sys.executable])
+        self._inspect_local_config()
+        self.assertEqual(self.calls(), 0)
+        self.assertFalse(self.work.exists())
+
+    def test_mace_adapter_and_cli_preflight_are_inert(self):
+        from tdekit import mace_potential
+
+        model, manifest, path = self.configure_mliap()
+        for species, expected in ((["Mo"], digest(model)), (["Si"], digest(path))):
+            with self.assertRaises(ValueError):
+                mace_potential(self.root, path.name, elements=species, artifact_sha256=expected)
+        self.assertEqual(mace_potential(self.root, path.name, elements=["Si", "Si"],
+                                        artifact_sha256=digest(model)), self.job["potential"])
+        command = [sys.executable, "-m", "tdekit.cli", "--inspect", "--standalone",
+                   "--config", str(self.config)]
+        inspected = json.loads(subprocess.check_output(command, text=True))
+        self.assertEqual(inspected, inspect_job(self.config, standalone=True))
+        self.assertEqual(self.calls(), 0)
+        self.assertFalse(self.work.exists())
+        write_json(path, {**manifest, "artifact": "../model.pt"})
+        with self.assertRaises(ValueError):
+            mace_potential(self.root, path.name, elements=["Si"], artifact_sha256=digest(model))
+
+    def test_preflight_reports_unconstrained_initial_temperature_outside_identity(self):
+        from ase import units
+        from tdekit._files import fingerprint
+
+        inspected = inspect_job(self.config)
+        self.assertEqual(inspected["cell_A"], self.atoms.cell.array.tolist())
+        for stage, scale in (("search", 1), ("verify", 2)):
+            self.atoms.set_velocities(np.array([[1, 0, 0], [0, 0, -1]]) * (scale * 1e-5 / units.fs))
+            temp, = inspected["thermal_temperatures_K"][stage]
+            self.assertAlmostEqual(temp, self.atoms.get_temperature())
+        self.assertEqual(inspected["input_sha256"], fingerprint({
+            "config": self.job, "sources": inspected["sources"], "commands": inspected["commands"],
+            "directions": prepare_job(self.config).directions, "protocol": 1}))
+        self.assertNotIn("thermal_temperatures_K", inspected["sources"])
+
+    def test_feedback_strips_labels_checks_evidence_and_rejects_verify(self):
+        from ase.io import read
+        from tdekit import export_feedback
+
+        result = self.run_config()
+        row = result["records"][0]
+        verify = result["records"][-1]
+        folder = self.root / "candidates"
+
+        def select(case=row, reason="short_range", uncertainty=None):
+            return export_feedback(self.work, folder, case_sha256=case["sha256"],
+                                   seed=1, selections={1: (reason, uncertainty)})
+
+        with self.assertRaisesRegex(ValueError, "search"):
+            select(verify)
+        with self.assertRaisesRegex(ValueError, "uncertainty"):
+            select(reason="uncertain")
+        self.assertFalse(folder.exists())
+        data = select()
+        xyz = folder / "candidates.extxyz"
+        self.assertEqual(digest(xyz), data["dataset_sha256"])
+        self.assertEqual(data["split"], "candidate")
+        frame, = data["frames"]
+        self.assertEqual(frame["source_frame"], 1)
+        self.assertAlmostEqual(frame["min_distance_A"], np.sqrt(75))
+        self.assertAlmostEqual(frame["time_fs"], 0.5)
+        candidate = read(xyz)
+        self.assertEqual(set(candidate.arrays), {"numbers", "positions"})
+        self.assertFalse(candidate.info)
+        self.assertIsNone(candidate.calc)
+        with self.assertRaisesRegex(ValueError, "new feedback"):
+            select()
+        folder = self.root / "other"
+        trajectory = (self.work / row["path"]).parent / "occupancy.xyz"
+        trajectory.write_bytes(trajectory.read_bytes() + b"\n")
+        with self.assertRaisesRegex(ValueError, "Trajectory"):
+            select()
+        self.assertFalse(folder.exists())
+
+    def test_reopening_complete_v1_preserves_exact_historical_digest(self):
+        from tdekit import assess_credibility
+        from tdekit._files import atomic_json
+
+        self.single()
+        result = self.run_config()
+        assessment = result.pop("credibility")
+        self.assertFalse(assessment["threshold_established"])
+        path = self.work / "tde_summary.json"
+        atomic_json(path, result)
+        previous = digest(path)
+        self.assertEqual(self.run_config(), result)
+        self.assertEqual(assess_credibility(result), assessment)
+        self.assertEqual(digest(path), previous)
+        self.assertEqual(self.calls(), 1)
+
+    def test_feedback_orders_frames_and_checks_potential_provenance(self):
+        from tdekit import export_feedback
+
+        self.single()
+        result = self.run_config()
+        row = result["records"][0]
+        options = dict(case_sha256=row["sha256"], seed=1,
+                       selections={2: ("uncertain", 0.1), 0: ("high_energy", None)})
+        feedback = export_feedback(self.work, self.root / "candidates", **options)
+        self.assertEqual([entry["source_frame"] for entry in feedback["frames"]], [0, 2])
+        self.assertEqual([entry["time_fs"] for entry in feedback["frames"]], [0, 1])
+        result["sources"]["potential"]["sha256"] = "0"*64
+        write_json(self.work / "tde_summary.json", result)
+        with self.assertRaisesRegex(ValueError, "binding"):
+            export_feedback(self.work, self.root / "other", **options)

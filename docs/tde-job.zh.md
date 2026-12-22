@@ -197,3 +197,39 @@ def launch_reviewed_job(config, work_dir, receipt_path, decision):
 - `tde_summary.json` 的 `status` 描述作业执行是否完成。`directions[].points` 仅统计搜索样本，`verification` 使用独立池。损伤判据为同一末帧同时存在空位和多余原子。记录单占位反位，按缺陷类别分别给出参考位点团簇和大小直方图。`occupancy.json` 还包含逐帧位点、可用 ID、团簇成员和几何。计数不能确定物理缺陷配对或稳定寿命。
 - 每个能量的 `probability` 只用有效重复，`wilson_95` 描述该能量的概率区间。缺失项列在 `missing_repeats`，没有有效样本时概率和区间均为空。`upward_brackets_eV` 只列相邻能量中满足 `p_low < p_threshold ≤ p_high` 的实测对，缺测点不会被跨过。`bracket_widths_eV` 给出每一宽度，仅唯一跨越时报告 `precision_eV`。这些宽度描述采样分辨率，不能解释为阈能的置信区间。`single_point`、`no_crossing`、`crossed`、`multiple_crossings`、`incomplete` 分别表示单点、未跨越、唯一跨越、多重跨越和缺测。`observed_decrease` 按能量升序比较相继取得的有效实测概率，允许中间有缺测点。例如 `[1, null, 0]` 会标记回落，`[0, null, 1]` 不形成向上跨越区间。该标记只描述观测值，不能据此判断下降具有统计显著性。
 - 旧接口 `TDESearch.exponential_growth_search` 返回供后续搜索使用的范围。若起始能量已出现损伤，返回的下界 `init_energy / 2` 未经实测，不能用该范围证明概率跨越。作业汇总只使用实测网格构造区间。
+
+## 独立交接与统计边界
+
+单卡 Si 示例可用以下代码填入现有 v1 作业的引擎、命令和势函数字段。摘要须独立核实，指向导出产物。
+
+```python
+from tdekit import standalone_mace
+
+job.update(standalone_mace(
+    inputs, "model/export_manifest.json", elements=["Si"],
+    artifact_sha256=verified_digest, executable="lmp", gpus=1,
+))
+```
+
+GPU 导出自动补齐 Kokkos 参数，ML-IAP 会追加所需的包选项。CPU LibTorch 使用 `gpus=0`。
+自定义启动器可保留经审核的命令，用 `tdekit.mace_potential` 仅生成 `potential` 字段。
+保存作业后，`tdekit --standalone --inspect --config job.json` 返回预检 JSON，
+不加载权重、不启动引擎、不授权运行。顶层 `cell_A` 为结构晶胞矩阵，
+`thermal_temperatures_K` 按搜索与验证的热态输入顺序给出反冲前瞬时动温，
+按 3N 个自由度计算并保留整体漂移，不能证明已平衡。
+
+对已核实的 v1 摘要调用 `tdekit.assess_credibility(summary)`。新摘要自带
+`credibility` 字段。1.1.0.dev1 尚未建立阈能，`threshold_established=false`，
+新摘要顶层和 `credibility` 均为 `exploratory=true`。势函数的 `md_validated` 和
+`irradiation_validated` 仍分别沿用回执值。完整恢复旧结果时保留原文件字节，旧顶层
+`exploratory` 可能只反映势资格，应通过上述函数解读。统计筛查要求各方向搜索和独立验证完整，无观测下降，
+上穿的相邻两点 Wilson 95% 区间严格分居阈值两侧，且两阶段能量区间存在正宽度交集。
+逐点区间未校正多重比较。`precision_eV` 仅为能量网格间距。步长、时长、尺寸收敛，
+方向覆盖、热态独立性和缺陷持续性仍需独立证据。筛查通过后仍属探索。
+
+可用 `tdekit.export_feedback(work_dir, output, case_sha256=record["sha256"], seed=seed, selections={1: ("short_range", None)})`
+提名搜索轨迹第 1 帧（从 0 开始）。提供真实热态种子及人工标注原因
+`high_energy`、`short_range` 或 `uncertain`，后者须附力不确定度（eV/Å）。
+仅接受已完成的搜索记录，拒绝验证记录。输出仅有全周期几何的 `candidates.extxyz`
+与记录请求能量、方向、时刻、不同原子间的最短周期距离及来源摘要的 `feedback.json`。
+每帧 2–4096 个原子，每包 EXTXYZ 最多 64 MiB，元数据最多 4 MiB。仅供候选复核，须另行去重、分组、排除受保护数据及审批标注。

@@ -106,12 +106,16 @@ class ManagedRuntime:
                 "validation_receipt_sha256": expected}
 
 
+def _kokkos_arguments(gpus, *, mliap):
+    args = ("-k", "on", "g", str(gpus), "-sf", "kk")
+    return args + ("-pk", "kokkos", "newton", "on", "neigh", "half") if mliap else args
+
+
 MANAGED_RUNTIME = ManagedRuntime(
     style="mliap",
     accelerator="kokkos",
     dtype="float64",
-    arguments=("-k", "on", "g", "1", "-sf", "kk", "-pk", "kokkos", "newton", "on",
-               "neigh", "half"),
+    arguments=_kokkos_arguments(1, mliap=True),
     receipt_variable="TDEKIT_TRUSTED_RECEIPT",
     digest_variable="TDEKIT_TRUSTED_SHA256",
 )
@@ -164,3 +168,50 @@ def standalone_model_commands(root, spec, sources, types, command):
         return _mliap_pair(types)
     name = "model-lammps.pt"
     return name, ["pair_style mace", f"pair_coeff * * {name} " + " ".join(types)]
+
+
+def mace_potential(root, manifest, *, elements, artifact_sha256):
+    """Build a v1 potential block from a relative export manifest, without ML imports.
+
+    Supply the independently trusted export digest, not the training model hash.
+    Preflight and execution still validate the actual job and its authorization.
+    """
+    spec, _ = _mace_export(root, manifest, elements, artifact_sha256)
+    return spec
+
+
+def _mace_export(root, manifest, elements, artifact_sha256):
+    root = Path(root)
+    path = input_file(root, manifest)
+    data = read_json(path)
+    artifact = input_file(path.parent, data.get("artifact"))
+    if sha256(artifact) != artifact_sha256:
+        raise ValueError("MACE artifact SHA-256 mismatch")
+    types = sorted(set(elements))
+    if not types or data.get("interface") not in ("mliap", "libtorch"):
+        raise ValueError("Expected structure elements and a supported MACE interface")
+    spec = {"style": data["interface"], "manifest": manifest,
+            "path": artifact.relative_to(root).as_posix(), "type_map": types,
+            "sha256": artifact_sha256}
+    details = _export_manifest(root, spec, {"potential": spec}, types)
+    if spec["style"] == "mliap" and details["accelerator"] != "kokkos":
+        raise ValueError("ML-IAP exports require Kokkos ghost exchange")
+    return spec, details
+
+
+def standalone_mace(root, manifest, *, elements, artifact_sha256, executable="lmp", gpus=0):
+    """Build v1 LAMMPS fields for a local MACE export. No launch or authorization.
+
+    Give a single executable and the intended GPU count (zero for CPU LibTorch).
+    Execution still requires explicit standalone mode and a trusted artifact hash.
+    """
+    require_standalone()
+    command = [os.fspath(executable)]
+    if type(gpus) is not int or gpus < 0:
+        raise ValueError("Expected a nonnegative integer GPU count")
+    spec, details = _mace_export(root, manifest, elements, artifact_sha256)
+    if (details["accelerator"] == "kokkos") != (gpus > 0):
+        raise ValueError("Kokkos requires a positive GPU count and CPU requires zero")
+    if gpus:
+        command.extend(_kokkos_arguments(gpus, mliap=spec["style"] == "mliap"))
+    return {"engine": "lammps", "command": command, "potential": spec}

@@ -1,6 +1,7 @@
 """Run one bounded TDE job, resuming only complete independently verified cases."""
 
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -175,9 +176,22 @@ def run_job(config_path, work_dir, *, standalone=False, trust_model_sha256=None)
             summary = summarize_job(job, completed, validation)
             if summary_path.is_symlink():
                 raise ValueError("Unexpected symlink at the job summary")
-            if (not summary_path.exists()
-                    or regular_file(summary_path).read_bytes() != encode(summary) + b"\n"):
-                atomic_json(summary_path, summary)
+            if summary_path.exists():
+                previous = regular_file(summary_path).read_bytes()
+                if previous == encode(summary) + b"\n":
+                    return
+                # A fully recovered v1 summary may be pinned by an external
+                # receipt. Its descriptive assessment is available via API.
+                if not pending:
+                    # Older v1 writers copied the potential's receipt flag,
+                    # both before and after adding the nested assessment.
+                    original = {**summary, "exploratory": validation["exploratory"]}
+                    if previous == encode(original) + b"\n":
+                        return
+                    original.pop("credibility")
+                    if previous == encode(original) + b"\n":
+                        return
+            atomic_json(summary_path, summary)
 
         if pending:
             report()
@@ -198,13 +212,22 @@ def run_job(config_path, work_dir, *, standalone=False, trust_model_sha256=None)
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, required=True)
-    parser.add_argument("--work-dir", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--work-dir", type=Path)
+    mode.add_argument("--inspect", action="store_true",
+                      help="Print preflight JSON without running an engine or loading a model")
     parser.add_argument("--standalone", action="store_true",
                         help="Run a trusted local job outside a managed site (exploratory only)")
     parser.add_argument("--trust-model-sha256", metavar="SHA256",
                         help="Independently verified digest of the standalone MACE export")
     args = parser.parse_args(argv)
     try:
+        if args.inspect:
+            from ._job import inspect_job
+            if args.trust_model_sha256 is not None:
+                raise ValueError("--trust-model-sha256 applies only to execution")
+            print(json.dumps(inspect_job(args.config, standalone=args.standalone), allow_nan=False))
+            return 0
         summary = run_job(args.config, args.work_dir, standalone=args.standalone,
                           trust_model_sha256=args.trust_model_sha256)
     except subprocess.CalledProcessError as error:

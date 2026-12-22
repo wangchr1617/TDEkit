@@ -18,6 +18,9 @@ classifiers = [
 ]
 dependencies = ["ase>=3.23", "numpy>=1.23"]
 
+[project.scripts]
+tdekit = "tdekit.cli:main"
+
 [project.optional-dependencies]
 analysis = ["ovito", "spglib>=2.4"]
 fit = ["scipy"]

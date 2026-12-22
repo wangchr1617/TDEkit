@@ -48,6 +48,30 @@ It writes `candidate.xyz` with total energy, forces and virial, plus a
 JSON manifest with frame order, source groups, geometry fingerprints and
 dataset SHA-256. `bridge` entries are excluded from XYZ exports.
 
+## Compare local forces across nested structures
+
+Use `tdekit.local_forces.compare_local_forces` with force arrays in eV/Å,
+the source atom ID for each row, and the selected IDs to compare. Verify
+the source identity and geometry before calling. The structures may have
+different sizes and row orders. For example:
+
+```python
+from tdekit.local_forces import compare_local_forces
+
+check = compare_local_forces(
+    inner.forces_ev_angstrom, outer.forces_ev_angstrom,
+    reference_ids=inner_source_ids, comparison_ids=outer_source_ids,
+    site_ids=target_ids, component_rmse_limit=0.15, vector_difference_limit=0.15,
+)
+print(check.component_rmse, check.accepted_site_ids)
+```
+
+The result records comparison-minus-reference vectors, their Euclidean
+norms, and both row indices. The aggregate RMSE uses all three Cartesian
+components of every selected atom. Accepted IDs meet the per-site vector
+limit and the aggregate RMSE limit. Choose both limits for the intended
+numerical protocol.
+
 ## Reproduce the W4 audit
 
 From an installed TDEkit source checkout:
@@ -66,5 +90,3 @@ and a round trip of all exported labels. It also audits the historical
 Iter7 and public splits. Results are written to `w4_audit.json`. Public
 bridge frames are development references and are not copied into the
 candidate dataset.
-
-See the [development preview](preview.md) to compare forces by source atom ID.

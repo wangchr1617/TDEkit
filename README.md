@@ -73,3 +73,15 @@ python -m tdekit.cli --config job.json --work-dir runs/scan
 Training datasets and generated run outputs are stored outside version control.
 
 The source code is distributed under the [MIT license](https://github.com/wangchr1617/TDEkit/blob/main/LICENSE).
+
+The installed `tdekit` command also supports an inspection-only path. This
+checks a trusted command and input files and emits JSON without creating a
+work directory, running the engine or loading model objects.
+
+```bash
+tdekit --standalone --inspect --config job.json
+```
+
+See the [handoff and interpretation guide](docs/tde-job.md#portable-handoff)
+for standalone MACE exports, unlabelled candidate feedback, and statistical
+limits on interpreting the results.

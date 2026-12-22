@@ -305,3 +305,74 @@ The legacy `TDESearch.exponential_growth_search` returns a search range.
 If damage first appears at `init_energy`, its lower bound is the untested
 guess `init_energy / 2`. Do not use that range as evidence of a measured
 probability crossing. The job summary uses only the observed grid.
+
+## Portable handoff
+
+Use a trusted job directory and an independent artifact digest. The core
+package can prepare the LAMMPS fields for a standalone v1 job. This Si
+example uses a Kokkos export on one GPU.
+
+```python
+from tdekit import standalone_mace
+
+job.update(standalone_mace(
+    inputs, "model/export_manifest.json", elements=["Si"],
+    artifact_sha256=verified_artifact_digest, executable="lmp", gpus=1,
+))
+```
+
+Use `gpus=0` for CPU LibTorch. The helper fills in the Kokkos options
+for GPU exports and the additional package flags for ML-IAP. For a custom
+launcher, keep your reviewed command and use `mace_potential` to supply only
+the potential. Write the updated job before running
+`tdekit --standalone --config job.json --inspect`. This command and
+`inspect_job(..., standalone=True)` inspect metadata and hash files. Neither
+executes the engine, loads the weights, accepts model-declared validation nor
+authorizes a run. Execution still requires separate trust as described above.
+The preflight adds the structure cell matrix `cell_A` and
+`thermal_temperatures_K` keyed by search and verify, in thermal input order.
+Temperatures use all 3N velocity components including drift before the impact.
+These instantaneous values do not establish equilibration.
+
+### How much does the scan support?
+
+`assess_credibility(summary)` accepts a verified v1 summary. Fresh jobs also
+save its output as `credibility`. In 1.1.0.dev1, fresh summaries report
+`exploratory=true` at both levels because `threshold_established=false`.
+`md_validated` and `irradiation_validated` retain their independent receipt
+values. Fully recovered historical summaries retain their original bytes.
+Their top-level flag can reflect the potential receipt alone. Use
+`assess_credibility` to interpret these earlier results.
+
+The statistical screen requires a complete scan, no missing repeats, no
+observed decrease, a crossing in both search and separate verification, and
+positive overlap of their energy brackets for each direction. The two
+pointwise Wilson 95% intervals at each crossing must fall strictly on opposite
+sides of the threshold. This is a conservative descriptive screen. It does
+not correct for multiple comparisons. The bracket width `precision_eV` is a
+grid spacing. A single scan cannot establish time-step, cell or duration
+convergence, direction coverage, thermal independence or defect persistence.
+The physical threshold remains unestablished even when the screen passes.
+
+### Optional unlabelled feedback
+
+Select a **search** record by its completion file digest from verified native
+output. Keep the full job tree. Use the actual preparation seed and zero-based
+occupancy frame indices. For example, to nominate frame 1 for manual review:
+
+```python
+from tdekit import export_feedback
+
+export_feedback("runs/scan", "review-001", case_sha256=record["sha256"],
+                seed=thermal_seed, selections={1: ("short_range", None)})
+```
+
+Each value pairs `high_energy`, `short_range`, or `uncertain` with a supplied
+force uncertainty in eV/Å (required for `uncertain`). The sidecar `feedback.json`
+records the requested recoil energy in eV, time in fs, unit Cartesian
+direction, shortest periodic distance between distinct atoms in Å, seed,
+frame, source hashes and candidate-only split. `candidates.extxyz` contains
+only fully periodic geometries. The review format accepts 2–4096 atoms per
+frame, up to 64 MiB of EXTXYZ and 4 MiB of metadata per bundle. Verification records are excluded. Confirm
+source integrity and annotations, deduplicate and keep trajectory groups out
+of protected partitions before requesting separate approval for labelling.

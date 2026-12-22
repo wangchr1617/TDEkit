@@ -126,14 +126,17 @@ def _probability_point(energy, repeats, damaged):
     missing = tuple(key for key, frame in repeats.items() if frame is None)
     if not n:
         return DamageProbability(energy, k, n, missing, None, None)
+    return DamageProbability(energy, k, n, missing, k / n, _wilson_95(k, n))
+
+
+def _wilson_95(k, n):
     probability = k / n
     z = 1.959963984540054
     z2 = z * z
     denominator = 1 + z2 / n
     center = (probability + z2 / (2 * n)) / denominator
     half_width = z * sqrt((probability * (1 - probability) + z2 / (4 * n)) / n) / denominator
-    interval = (max(0.0, center - half_width), min(1.0, center + half_width))
-    return DamageProbability(energy, k, n, missing, probability, interval)
+    return max(0.0, center - half_width), min(1.0, center + half_width)
 
 
 def scan_damage_probability(

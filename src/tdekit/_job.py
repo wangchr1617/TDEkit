@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from ase import Atoms
+from ase import Atoms, units
 
 from ._execution import resolve_command, validate_extra_files
 from ._files import fingerprint, input_file, read_json, sha256
@@ -16,7 +16,7 @@ from .lammps import _lammps_basis
 from .recoil import GPUMDBackend, LAMMPSBackend, RecoilBackend
 from ._runtime import (MANAGED_RUNTIME, authorize_standalone, require_standalone,
                        standalone_model_commands)
-from .states import match_structure, read_state, thermal_fingerprint
+from .states import match_structure, read_state, thermal_fingerprint, velocities_fs
 
 
 @dataclass(frozen=True)
@@ -57,6 +57,7 @@ class Job:
     input_sha256: str
     staged: dict
     input_root: Path
+    thermal_temperatures_K: dict
 
     def validate(self, *, trust_model_sha256=None):
         if self.sources.get("runtime") == "standalone":
@@ -130,9 +131,11 @@ def _trials(root, config, structure, directions):
         raise ValueError("A scan requires at least two search energies")
     paired = config["sampling"] == "paired"
     used_states, repeat_stages, sources, trials = set(), {}, {}, []
+    temperatures = {}
     for stage, energies in (("search", search), ("verify", verify)):
         groups = {(d["direction_id"], energy): {} for d in directions for energy in energies}
         sources[stage] = []
+        temperatures[stage] = []
         for row in pools[stage]:
             keys = {"repeat_id", "path"} if paired else {"repeat_id", "path", "direction_id", "energy_eV"}
             if not isinstance(row, dict) or set(row) - {"source"} != keys:
@@ -147,6 +150,14 @@ def _trials(root, config, structure, directions):
             source, meta = _source(root, row["path"])
             state = read_state(source, thermal=True)
             match_structure(structure, state)
+            # Fixed-cell NVE integrates every velocity component. Instantaneous
+            # 3N kinetic temperature includes drift and precedes the recoil.
+            v = velocities_fs(state) / units.fs
+            temperature = float(np.sum(state.get_masses()[:, None] * v**2)
+                                / (3 * len(state) * units.kB))
+            if not np.isfinite(temperature):
+                raise ValueError("Invalid thermal temperature")
+            temperatures[stage].append(temperature)
             if config["engine"] == "lammps":
                 # Record the actual state-level choice, including cells within
                 # the structure matching tolerance of the half-box boundary.
@@ -168,7 +179,7 @@ def _trials(root, config, structure, directions):
             if not records:
                 raise ValueError(f"No {stage} states supplied for {point}")
             trials.extend(records.values())
-    return trials, sources
+    return trials, sources, temperatures
 
 
 def _backend(root, config, structure, sources, *, standalone):
@@ -283,12 +294,12 @@ def prepare_job(config_path, *, standalone=False):
                                   reduce_symmetry=config.get("reduce_symmetry", False),
                                   expand_equivalents=config.get("expand_equivalents", False),
                                   symprec=_number(config.get("symprec_A", 1e-5)))
-    trials, sources["thermal_states"] = _trials(root, config, structure, directions)
+    trials, sources["thermal_states"], temperatures = _trials(root, config, structure, directions)
     backend, staged = _backend(root, config, structure, sources, standalone=standalone)
     identity = {"config": config, "sources": sources, "commands": backend.commands,
                 "directions": directions, "protocol": 1}
     return Job(config, structure, reference, directions, trials, backend, times, sources,
-               fingerprint(identity), staged, root)
+               fingerprint(identity), staged, root, temperatures)
 
 
 def inspect_job(config_path, *, standalone=False):
@@ -302,4 +313,6 @@ def inspect_job(config_path, *, standalone=False):
     return {"kind": "tde_preflight", "schema_version": 1, "input_sha256": job.input_sha256,
             "artifact_sha256": job.sources["potential"]["sha256"], "sources": job.sources,
             "config": job.config, "commands": job.backend.commands,
+            "thermal_temperatures_K": job.thermal_temperatures_K,
+            "cell_A": job.structure.cell.array.tolist(),
             "n_planned": len(job.trials), "sample_times_fs": list(job.times_fs)}

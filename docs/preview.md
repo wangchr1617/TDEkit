@@ -1,6 +1,6 @@
 # Development preview
 
-These features live in separate development trees. Check the files in your checkout before using either example. The TDEkit 1.0.0 release provides [single recoils](single-recoil.md) and [damage scans](damage_scan.md).
+TDEkit 1.1.0.dev1 includes both the job runner and local force comparison. The first example uses a script from the source tree. For the 1.0.0 release, see [single recoils](single-recoil.md) and [damage scans](damage_scan.md).
 
 ## Resume an engine job
 
