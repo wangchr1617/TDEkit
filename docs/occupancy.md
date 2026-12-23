@@ -1,6 +1,6 @@
 # Frame-resolved lattice occupancy
 
-Install the optional OVITO backend with `pip install ".[analysis]"`.
+Install the optional OVITO backend with `pip install "tdekit[analysis]"` (or `pip install ".[analysis]"` in a source checkout):
 
 ```python
 from tdekit.occupancy import analyze_occupancy
@@ -11,37 +11,15 @@ for frame in analyze_occupancy("dump.xyz", reference="reference.xyz",
           frame.antisite_count)
 ```
 
-The reference file contains one configuration with the intended site
-species. For fully periodic cells, the optional affine mapping removes
-homogeneous cell deformation before site assignment. Use consistent
-species names across inputs, or consistent numeric type IDs for unnamed
-types. The iterator processes frames individually and records the
-reference index and available input identifiers for defective sites.
-A missing identifier remains unset. The GPUMD `Time` attribute is in fs. A LAMMPS metal
-dump has its native `ITEM: TIME` in ps, converted to fs by the reader.
-A `real` dump records fs directly. Unknown declared styles are rejected.
-Set `time_unit` explicitly for missing headers. Gzip is recognized by its magic
-bytes. If the extension disagrees, OVITO receives a temporary copy.
-For numeric LAMMPS types and a named reference pass the complete element
-list in type order as `type_map=["Ge", "Te"]`. The raw dump and its
-reference must share a Cartesian basis. The [job CLI](tde-job.md) first
-restores the ASE input basis, species, physical clock and atom IDs.
+Supply a single-frame `reference.xyz` with the ideal lattice site species. For fully periodic cells, `map_to_reference=True` removes homogeneous affine cell deformation before assigning atoms to sites. Keep species names (or numeric type IDs) consistent between trajectory and reference; when matching numeric LAMMPS types to a named reference, pass `type_map=["Ge", "Te"]` in type order.
 
-The output distinguishes vacant sites, overoccupied sites, excess atoms
-and singly occupied sites with a species mismatch. These are occupancy
-observations relative to the chosen reference. Vacancy and excess-atom
-counts do not identify which atoms and sites form physical Frenkel pairs.
-The legacy endpoint analysis retains its existing output schema.
+The reader normalizes time units automatically (`fs` for GPUMD `Time` and LAMMPS `real`, `ps` converted to `fs` for LAMMPS `metal`, or pass `time_unit` explicitly if the header is missing). Gzip streams are detected by magic bytes even if the file extension disagrees. Note that raw dumps and their reference must share the same Cartesian basis (the [job CLI](tde-job.md) handles restoring the ASE basis, species, clock, and atom IDs automatically).
 
-See the [OVITO Wigner–Seitz analysis documentation](https://ovito.org/docs/current/reference/pipelines/modifiers/wigner_seitz_analysis.html).
+Each frame distinguishes vacant sites, overoccupied sites, excess atoms, and singly occupied antisites relative to the reference. Keep in mind that vacancy and excess-atom counts alone do not pair specific atoms with specific vacancies into physical Frenkel pairs. See the [OVITO Wigner–Seitz analysis documentation](https://ovito.org/docs/current/reference/pipelines/modifiers/wigner_seitz_analysis.html).
 
 ## Defect-site clusters
 
-Set `cluster_cutoff_angstrom` to a positive cutoff to run OVITO distance
-clustering separately for vacancies, overoccupied sites, and antisites.
-Distances and periodic boundaries use the reference cell. A cluster's
-size counts reference sites, including single-site clusters. Member
-indices correspond to the `site_index` fields in the same frame.
+Set a positive `cluster_cutoff_angstrom` to group vacancies, overoccupied sites, and antisites separately via OVITO distance clustering (using the reference cell and periodic boundaries). Cluster size counts reference sites, including isolated single-site clusters, and member indices match `site_index` in the same frame:
 
 ```python
 for frame in analyze_occupancy("dump.xyz", reference="reference.xyz",
@@ -49,17 +27,11 @@ for frame in analyze_occupancy("dump.xyz", reference="reference.xyz",
     print(frame.cluster_size_histogram())
 ```
 
-The histogram maps each defect kind to cluster counts by size.
-An empty histogram indicates no clusters in a processed frame.
-Clustering describes reference-site connectivity. It does not classify
-interstitial atomic geometry or link clusters across frames. See the
-[OVITO cluster analysis documentation](https://www.ovito.org/docs/current/reference/pipelines/modifiers/cluster_analysis.html).
+An empty histogram means no clusters appeared in that frame. Clustering describes reference-site connectivity only (it does not classify interstitial geometries or track clusters across frames). See the [OVITO cluster analysis documentation](https://www.ovito.org/docs/current/reference/pipelines/modifiers/cluster_analysis.html).
 
 ## Comparing runs at a fixed observation time
 
-Use `summarize_trials` with one endpoint per independent repeat. Supply
-comparable cases with the same protocol, reference definition and cluster
-cutoff, and use consistent direction labels and energy values.
+Pass one endpoint per independent repeat into `summarize_trials`, keeping the protocol, reference, cluster cutoff, direction label, and energy consistent:
 
 ```python
 from tdekit.occupancy_summary import OccupancyTrial, summarize_trials
@@ -75,18 +47,11 @@ summary, = summarize_trials(
 print(summary.n_valid, summary.missing_repeats, summary.vacancies.mean)
 ```
 
-An unavailable endpoint is represented by `None` and excluded from the
-mean and sample standard deviation. A valid zero count is included.
-Duplicate repeat IDs within an energy/direction group and incompatible
-endpoint times are rejected. The pooled cluster histogram counts
-clusters by kind and size across the `n_clustered` processed repeats.
-A run with clustering enabled and zero clusters contributes to this
-denominator. Sample standard deviations require two valid repeats.
+Represent missing outcomes as `None`: they are excluded from means and sample standard deviations (which require at least two valid repeats), while valid zero counts are included. Duplicate repeat IDs within the same energy/direction group and mismatched observation times are rejected. Pooled cluster histograms sum across all `n_clustered` valid repeats (including runs with zero clusters).
 
 ## Damage probability and sampled threshold intervals
 
-`scan_damage_probability` uses the same independent-repeat and observation
-time checks. The damage rule is an explicit Boolean function of one endpoint.
+`scan_damage_probability` applies the same repeat and observation-time checks with a Boolean damage rule you supply:
 
 ```python
 from tdekit.occupancy_summary import scan_damage_probability
@@ -99,30 +64,10 @@ scans = scan_damage_probability(
 )
 ```
 
-This example measures coexistence of vacant sites and excess atoms.
-Each energy reports the number of positive and valid repeats, missing
-repeat IDs, and a pointwise 95% Wilson interval for the observed fraction.
-A threshold bracket is reported for each adjacent sampled energy pair
-that crosses the chosen probability upwards. List planned energies with
-unavailable outcomes explicitly to prevent bracketing across them.
-The decrease flag compares successive available estimates in energy order,
-including across gaps. It makes no claim of statistical significance.
-Brackets describe sampled crossings of the point estimates. They are
-not confidence intervals on the physical TDE.
+At each sampled energy, it reports positive/valid counts, missing repeat IDs, and a pointwise 95% Wilson interval. Every adjacent sampled energy pair where the observed fraction crosses `threshold_probability` upward is listed as a bracket (include planned energies with missing outcomes explicitly so gaps are never bridged silently). The `observed_decrease` flag notes any drop between successive available estimates in ascending energy order, including across gaps, without claiming statistical significance. Remember that brackets only mark sampled crossings of point estimates, not confidence intervals on a physical TDE.
 
 ### Cluster geometry
 
-With a cutoff set, `describe_clusters=True` computes the equal-site-weight
-radius of gyration, principal axis, and relative shape anisotropy. The
-algorithm unwraps each cluster using its periodic neighbor connections.
-A cycle with a nonzero cell translation indicates periodic winding.
-`periodic_axes` records the affected cell directions, and geometry
-descriptors are unset for that cluster. A finite cluster can cross the
-box boundary without winding. The principal axis is unset when the
-largest two gyration eigenvalues are degenerate. A single site has zero
-radius and undefined anisotropy.
+With a cutoff set, `describe_clusters=True` computes equal-site-weight radius of gyration, principal axis, and relative shape anisotropy after unwrapping each cluster along periodic neighbor links. If a cycle wraps around the box with nonzero translation, `periodic_axes` records the affected directions and geometry descriptors are left unset (finite clusters crossing a boundary without winding are still measured normally). The principal axis is omitted when the top two eigenvalues are degenerate, and a single site has zero radius and undefined anisotropy.
 
-These descriptors characterize the reference-site positions belonging
-to each cluster. They do not assign a dislocation or interstitial motif.
-
-[Plot damage probabilities and Wilson intervals](damage_scan.md) from synthetic endpoints.
+These descriptors summarize reference-site positions only; they do not classify dislocation or interstitial motifs. To try the probability curve on synthetic endpoints, see [Bracket a damage probability crossing](damage_scan.md).

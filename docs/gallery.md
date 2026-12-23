@@ -1,47 +1,72 @@
-# Five recoil and analysis examples
+# Recoil tutorials
 
-In a [TDEkit 1.1.0 source checkout](https://github.com/wangchr1617/TDEkit), run `python -m pip install . "matplotlib>=3.6"`. Stay at the repository root. Run each downloaded file with Python. The A scripts generate PNGs on the CPU. The C example checks external-engine settings with mock inputs. No script launches an engine.
+Start with an ideal silicon cell, or go straight to a question about your own analysis. Each notebook contains its inputs and runs offline. In a Python environment with Jupyter, install `python -m pip install tdekit matplotlib scipy spglib` before disconnecting. The same cells run as a Python script. The times below are rough estimates for a laptop CPU with the packages installed.
 
-| Example | Input | What to check |
-| --- | --- | --- |
-| A · [Launch velocity](examples/launch.py) | Ideal Si64 | Reconstruct the requested kinetic energy |
-| A · [Local forces](examples/local_error.py) | Synthetic labels | Find a large local error after reordering atoms |
-| A · [Damage probability](damage_scan.md) | Synthetic trials | Account for a missing trial at 25 eV |
-| A · [Ge–Te repulsion](pair_force.md) | Bundled NEP file | Check force and switching radius for the ZBL term |
-| C · [LAMMPS preflight](examples/inspect_si.py) | Mock SW and MACE inputs | Compare Python and CLI plans without executing them |
+## Plan the recoil
 
-## A · Launch a stationary Si atom along [110]
+### [Select a silicon site and sample directions](directions.md)
 
-[Download launch.py](examples/launch.py){ .md-button download }
+`CPU · spglib` · 5–15 s
 
-```python
---8<-- "launch.py:compute"
-```
+Compare three choices of direction grid at the same primary knock-on atom (PKA) in ideal diamond silicon.
 
-![Ideal silicon projected along z and launch speed as a function of kinetic energy](examples/launch.png){ .plot }
+- [Build a periodic cell](directions.md#site)
+- [Count the directions](directions.md#grid)
+- [Read the angular grid](directions.md#angles)
 
-In this projection darker blue indicates larger z. The arrow gives the launch direction. The ideal crystal has 64 atoms, with some sites superimposed in projection. The selected atom starts at rest. At 1 eV its x and y velocity components are both about 18.535 Å/ps. The script checks the kinetic energy in ASE units before converting the velocity for display. For a moving atom, adding the same velocity increment introduces a cross term in the kinetic energy change.
+### [Check the energy of a [110] impulse](launch.md)
 
-## A · Match atoms by source ID
+`CPU` · 5–15 s
 
-[Download local_error.py](examples/local_error.py){ .md-button download }
+Use an ideal 64-atom Si cell to see how the initial velocity changes the energy delivered by an impulse.
 
-```python
---8<-- "local_error.py:compute"
-```
+- [Start from rest](launch.md#rest)
+- [Project the launch vector](launch.md#projection)
+- [Include the initial velocity](launch.md#thermal)
 
-![Synthetic vector errors after matching atom IDs](examples/local_error.png){ .plot }
+## Check the potential and forces
 
-The component RMSE across 18 entries is 0.0503 eV/Å. Atom 14 still exceeds the illustrative site limit with a vector error of 0.20 eV/Å. For real data, establish a common geometry, coordinate frame and atom identity before comparing forces.
+### [Check Ge–Te repulsion in the switching region](pair_force.md)
 
-## C · Inspect a single recoil with two LAMMPS styles
+`CPU · no weights` · 5–15 s
 
-[Download inspect_si.py](examples/inspect_si.py){ .md-button download }
+Differentiate the flexible ZBL energy and compare it with the analytic outward force.
 
-The script reuses `examples/si_recoil_job.py` to create a temporary 216-atom Si job. It inspects an SW input, then replaces the potential and launch command using `standalone_mace` for ML-IAP/Kokkos. Both fixtures use inert bytes and the Python executable as a stand-in for LAMMPS. Never submit these fixtures.
+- [Set the pair parameters](pair_force.md#pair)
+- [Compare radial forces](pair_force.md#derivative)
+- [Locate the cutoff](pair_force.md#cutoff)
 
-```python
---8<-- "inspect_si.py:compute"
-```
+### [Find a force outlier by atom ID](local_error.md)
 
-Each preflight plans a single 1 eV event with eight 0.125 fs steps and output every four steps. The times are planned samples. For a real [engine job](tde-job.md), supply a verified executable and potential. For MACE, also verify the export digest independently as described in the [joint tutorial](joint.md).
+`CPU` · 5–15 s
+
+Reorder six synthetic force labels and look for the error hidden by a low pooled RMSE.
+
+- [Shuffle the labels](local_error.md#labels)
+- [Match by source ID](local_error.md#match)
+- [Locate the large residual](local_error.md#site)
+
+## Inspect a job and interpret a scan
+
+### [Inspect SW and ML-IAP recoil inputs](inspect_si.md)
+
+`CPU · mock preflight` · 10–30 s
+
+Compare the Python and command-line preflight reports for two synthetic LAMMPS jobs without starting an engine.
+
+- [Prepare a silicon control](inspect_si.md#inputs)
+- [Set up a single impulse](inspect_si.md#plan)
+- [Compare both preflight reports](inspect_si.md#inspect)
+- [Read the sampling clock](inspect_si.md#clock)
+
+### [Bracket a damage probability crossing](damage_scan.md)
+
+`CPU` · 5–15 s
+
+Find where the damage fraction first crosses 50% for synthetic trials in one direction, allowing for one missing observation.
+
+- [Construct trials at 500 fs](damage_scan.md#trials)
+- [Count only valid observations](damage_scan.md#valid)
+- [Plot pointwise Wilson intervals](damage_scan.md#wilson)
+
+For your own data, check the [NEP–ZBL fitting conventions](nep-zbl.md) and [lattice occupancy criteria](occupancy.md). The [job guide](tde-job.md) explains how to supply real engine inputs. For MACE, follow the [export and transfer tutorial](joint.md) before running a recoil.

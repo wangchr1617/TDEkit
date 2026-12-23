@@ -1,17 +1,15 @@
 # 开发范围
 
-TDEkit 采用 ASE 结构，将反冲方案与各引擎的单位和输入格式分开。每个算例单独保存引擎输入输出。验证从零能量对照和指定的非零反冲开始，先核对原子身份与初速度，再检查能量是否有限、轨迹是否完整。这些算例验证的是给定引擎和势函数下的软件行为。
+TDEkit 基于 ASE 结构构建，把反冲方案与各引擎特有的单位和输入格式解耦，每个算例都拥有独立的输出目录。验证从零能量对照和已知非零反冲出发，逐项检查原子身份、初速度、能量有限性以及轨迹完整性，用来确认软件在对应引擎和势函数下的行为。
 
-| 参考项目 | 可借鉴的实践 |
+| 参考项目 | 借鉴的设计思路 |
 | --- | --- |
-| [GPUMD-Wizard](https://github.com/Jonsnow-willow/GPUMD-Wizard)，AGPL-3.0 | 使用 ASE 结构，完整示例与实现代码分开存放，由用户提供引擎。 |
-| [ezcascades](https://github.com/mb4512/ezcascades)，CC0-1.0 | 明确保存算例参数，分别提供离位阈能和多次级联模拟流程。 |
-| [irradiapy](https://github.com/acgc99/irradiapy)，MIT | 记录级联数据来源，将后处理与模拟执行分开。 |
+| [GPUMD-Wizard](https://github.com/Jonsnow-willow/GPUMD-Wizard)，AGPL-3.0 | 使用 ASE 结构，将示例与核心代码分离，并由用户自备引擎可执行文件。 |
+| [ezcascades](https://github.com/mb4512/ezcascades)，CC0-1.0 | 显式记录算例参数，分开离位阈能搜索和多次级联流程。 |
+| [irradiapy](https://github.com/acgc99/irradiapy)，MIT | 保存级联数据来源，将后处理与模拟执行解耦。 |
 
-这些项目为工作流设计提供参考。TDEkit 自行实现相关功能，沿用 MIT 许可。
+以上项目仅作为工作流设计参考，TDEkit 由自身代码实现并采用 MIT 许可。
 
 ## 开发与验证
 
-已运行的 LAMMPS、CP2K 和 GPUMD 算例见[验证记录](validation.md)。固定 NEP 主体后拟合振幅所需的参考和留出数据见 [NEP–ZBL 工作流](nep-zbl.md)。
-
-研究更长时间尺度的反冲过程时，保留无缺陷参考结构和实际初态，记录独立热初态的重复试验，核验积分步长与观测窗口是否适合目标材料。项目势函数和生产 PBS 配置由计算环境提供。
+已完成的 LAMMPS、CP2K 和 GPUMD 实测记录见[验证记录](validation.md)；固定 NEP 主体拟合短程振幅所需的数据见 [NEP–ZBL 指南](nep-zbl.md)。开展正式的长时反冲研究时，请保留无缺陷参考构型与实际初态，记录独立热初态重复次数，并确认积分步长与观测窗口适合目标材料；势函数与集群调度配置由用户自行提供。

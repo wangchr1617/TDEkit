@@ -1,9 +1,6 @@
 # Single-recoil API
 
-Use the same event and trajectory acceptance interface with GPUMD, LAMMPS
-or CP2K. Each backend reuses the existing engine runner and accepts native
-engine input. The caller chooses the potential, timestep, integration
-method and sampling intervals.
+The single-recoil API gives GPUMD, LAMMPS, and CP2K one common interface for recoil events and trajectory checks. Each backend wraps the native engine runner and takes standard engine commands, leaving the potential, time step, integrator, and dump frequency up to you:
 
 ```python
 from tdekit.core import read_restart
@@ -26,52 +23,23 @@ for frame in result.frames:
     print(frame.time_fs, frame.atom_ids, frame.velocities_angstrom_fs)
 ```
 
-The API uses 1-based IDs in ASE input order and a Cartesian direction,
-normalized before applying the event. Default `impulse` assigns the
-requested energy to the velocity increment. Its change in system kinetic
-energy also includes the initial velocity cross term. A zero-energy
-impulse preserves the initial state. The optional `replace` mode uses
-the historical velocity replacement and momentum compensation. The
-receipt records the increment energy and total kinetic energy change
-calculated from the prepared state. Explicit `atoms.info["velocities"]`
-in Å/fs take precedence over ASE momenta.
+Atom IDs are 1-based in ASE input order, and `direction` is normalized in Cartesian space before launching. The default `impulse` mode assigns the target energy to the velocity increment (so any pre-existing thermal velocity adds a cross term to the total kinetic-energy change, and a 0 eV impulse leaves the initial state untouched). The optional `replace` mode keeps the historical velocity-replacement and momentum-compensation behavior. Explicit `atoms.info["velocities"]` (in Å/fs) override ASE momenta.
 
-For the GPUMD 5.9.1 commands see [TDE jobs](tde-job.md). The example
-above uses GPUMD 5.3. All native runners accept a single executable path
-or a sequence such as `["mpirun", "-np", "2", "/opt/lmp"]`. Use
-`extra_files={"Si.sw": "potentials/Si.sw"}` to stage an additional file.
-The caller is responsible for the native commands. Input filenames and
-receipts are reserved and the destination must be a new directory.
-The `replace` conversion uses ASE units for the exact final PKA kinetic
-energy. The receipt also reports the change of that atom's kinetic energy
-separately from the change of the whole system.
+The snippet above uses GPUMD 5.3 syntax; see [TDE jobs](tde-job.md) for GPUMD 5.9.1 commands. Every runner accepts either an executable path or a command prefix such as `["mpirun", "-np", "2", "/opt/lmp"]`, and stages extra files via `extra_files={"Si.sw": "potentials/Si.sw"}`. Pick a fresh destination directory without colliding with reserved input or receipt filenames. In `replace` mode, the receipt reports both the PKA's own kinetic-energy change and the whole system's change.
 
 ## Backend output requirements
 
 | Backend | Output read by the unified interface |
 | --- | --- |
-| `GPUMDBackend` | `dump.xyz` with `Time` in fs, positions, velocities and potential energy. The validated GPUMD 5.3 example uses `dump_exyz` and a zero-time output stage. |
-| `LAMMPSBackend` | `trajectory.dump` from `dump ... custom ... id type x y z vx vy vz` and `dump_modify ... time yes units yes`. Uses `metal` units and reads the reported time in ps. Atom rows are aligned by ID, including when written out of order. ASE maps a restricted triclinic dump back to the input Cartesian basis. |
-| `CP2KBackend` | Quickstep fixed-cell NVE or NVT input, with the existing `tdekit-state.inc` include. Writes `<project>-pos-1.xyz`, `<project>-vel-1.xyz` and `<project>-1.ener`. The `project` argument must match the output prefix. Use the default position and velocity units, and KIND masses consistent with the ASE state. The reader synchronizes position, velocity and energy records and checks reported kinetic energy against the sampled velocities and input masses. |
+| `GPUMDBackend` | `dump.xyz` containing `Time` (fs), positions, velocities, and potential energy. The verified GPUMD 5.3 example uses `dump_exyz` with a zero-time output stage. |
+| `LAMMPSBackend` | `trajectory.dump` from `dump ... custom ... id type x y z vx vy vz` and `dump_modify ... time yes units yes` (`metal` units, reading time in ps). Rows are aligned by atom ID even if unsorted, and ASE maps restricted triclinic dumps back to the input Cartesian basis. |
+| `CP2KBackend` | Fixed-cell Quickstep NVE/NVT deck including `tdekit-state.inc`, writing `<project>-pos-1.xyz`, `<project>-vel-1.xyz`, and `<project>-1.ener` (keep `project` matched to the output prefix, using default units and matching KIND masses). Position, velocity, and energy records are cross-checked. |
 
-CP2K XYZ omits the cell and the backend uses the input cell for each frame.
-CP2K and GPUMD use species and output order to carry identity. The returned
-`atom_identity` field distinguishes this from explicit LAMMPS IDs.
-Same-species permutations cannot be detected in an order-only trajectory.
+Because CP2K XYZ files omit the lattice, the backend reuses the input cell on every frame. CP2K and GPUMD identify atoms by species and output order (unlike LAMMPS's explicit IDs), so `atom_identity` records which convention was used (same-species permutations cannot be detected in order-only trajectories).
 
-The interface requires normal engine termination, a finite cell and
-finite positions and velocities in each frame, matching species and
-periodicity, and a strictly increasing engine clock matching
-`sample_times_fs`. The input-equivalent frame at zero is mandatory.
-Default absolute tolerances are `1e-5 fs` for time, `2e-6 Å` for initial
-positions and cell, and `2e-7 Å/fs` for initial velocities. Initial
-positions are compared modulo periodic images. The result holds frames in
-memory and leaves the raw outputs in the case directory. An invalid run
-raises and retains its files. The `recoil.json` success receipt is only
-written after acceptance.
+Before writing the `recoil.json` receipt, TDEkit verifies clean engine termination, finite cells/positions/velocities, matching species and periodicity, a strictly increasing clock aligned to `sample_times_fs`, and an exact frame at time zero. Default tolerances are `1e-5 fs` (time), `2e-6 Å` (positions modulo periodic images and cell), and `2e-7 Å/fs` (initial velocities). If a run fails checks, TDEkit raises an exception and leaves all raw files on disk for inspection.
 
-Run the existing small engine examples with `--unified` to exercise this
-interface. The original runner and TDE search entry points remain available.
+Pass `--unified` to the small engine scripts to exercise this API directly:
 
 ```bash
 python examples/lammps_recoil.py /path/to/lammps-check --unified
@@ -79,5 +47,4 @@ python examples/cp2k_recoil.py /path/to/cp2k-check --unified
 python examples/gpumd_recoil.py /path/to/gpumd-check --unified
 ```
 
-See the [GPUMD trajectory format](https://gpumd.org/gpumd/output_files/dump_xyz.html)
-and [CP2K velocity units](https://manual.cp2k.org/cp2k-2024_2-branch/CP2K_INPUT/MOTION/PRINT/VELOCITIES.html).
+See the [GPUMD trajectory format](https://gpumd.org/gpumd/output_files/dump_xyz.html) and [CP2K velocity units](https://manual.cp2k.org/cp2k-2024_2-branch/CP2K_INPUT/MOTION/PRINT/VELOCITIES.html) for format details.

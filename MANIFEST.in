@@ -4,3 +4,7 @@ include examples/data/potentials/0.txt
 
 include examples/si_recoil_job.py
 include examples/cp2k_dataset_export.py
+
+prune docs/notebooks
+prune docs/examples
+global-exclude *.ipynb

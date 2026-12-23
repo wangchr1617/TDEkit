@@ -1,13 +1,6 @@
 # CP2K labels and NEP datasets
 
-The label reader accepts one completed Quickstep `ENERGY_FORCE` output
-with the indexed `FORCES|` Hartree/bohr table, a GPa stress tensor, and
-printed cell and Cartesian coordinates. The caller supplies the process
-exit code and the frozen ASE structure. The reader checks normal
-termination, SCF convergence, cell and atom ordering, and coordinate
-agreement modulo periodic images. It converts total energy to eV, forces
-to eV/Å, and CP2K's pressure-positive stress to virial in eV using
-`virial = stress_GPa * volume_A3 / 160.2176634`.
+`read_cp2k_label` parses a completed Quickstep `ENERGY_FORCE` log that contains an indexed `FORCES|` table (Hartree/bohr), a GPa stress tensor, and printed cell and Cartesian coordinates. Pass the process exit code and the corresponding ASE structure. The reader verifies normal exit, SCF convergence, cell and atom ordering, and coordinates modulo periodic images, then converts total energy to eV, forces to eV/Å, and CP2K's pressure-positive stress to virial (eV) via `virial = stress_GPa * volume_A3 / 160.2176634`:
 
 ```python
 from pathlib import Path
@@ -30,29 +23,13 @@ frame = DatasetFrame(
 write_nep_dataset("new-nep-dataset", [frame])
 ```
 
-Use the same source-group ID for related frames across all input files.
-A trajectory, simulation seed or shared parent structure is often a better
-group ID than the filename. Supply externally fixed `train`,
-`development` and `test` roles to build a split. The exporter refuses a
-shared source group or geometry between test and either train or
-development, and rejects duplicate geometries within each partition.
-`audit_partitions` also accepts precomputed `PartitionEntry` records for
-existing manifests. Its overlap check covers the supplied group IDs and
-same-cell geometries up to atom ordering, periodic wrapping and the stated
-rounding precision. It does not establish trajectory independence when
-parent information is incomplete.
+Assign the same source-group ID to related frames across files (a trajectory, seed, or parent structure works much better than a bare filename). Provide externally assigned `train`, `development`, and `test` roles when building splits: the exporter rejects shared groups or geometries between `test` and either `train` or `development`, as well as duplicates inside a partition. (`audit_partitions` also accepts precomputed `PartitionEntry` records for existing manifests, checking group IDs and wrapped same-cell geometries up to rounding precision.)
 
-Use `candidate` to stage a dataset before approving training membership.
-It writes `candidate.xyz` with total energy, forces and virial, plus a
-JSON manifest with frame order, source groups, geometry fingerprints and
-dataset SHA-256. `bridge` entries are excluded from XYZ exports.
+Use `candidate` to stage unreviewed data before assigning it to training. The exporter writes `candidate.xyz` (with energy, forces, and virial) plus a JSON manifest containing frame order, source groups, geometry fingerprints, and dataset SHA-256. `bridge` entries are omitted from XYZ exports.
 
 ## Compare local forces across nested structures
 
-Use `tdekit.local_forces.compare_local_forces` with force arrays in eV/Å,
-the source atom ID for each row, and the selected IDs to compare. Verify
-the source identity and geometry before calling. The structures may have
-different sizes and row orders. For example:
+`tdekit.local_forces.compare_local_forces` compares two force arrays (in eV/Å) across structures of different sizes and row orders, matching rows by source atom ID. Confirm matching atom identities, geometries, and coordinate axes beforehand:
 
 ```python
 from tdekit.local_forces import compare_local_forces
@@ -65,15 +42,11 @@ check = compare_local_forces(
 print(check.component_rmse, check.accepted_site_ids)
 ```
 
-The result records comparison-minus-reference vectors, their Euclidean
-norms, and both row indices. The aggregate RMSE uses all three Cartesian
-components of every selected atom. Accepted IDs meet the per-site vector
-limit and the aggregate RMSE limit. Choose both limits for the intended
-numerical protocol.
+The result stores comparison-minus-reference vectors, their Euclidean norms, and row indices in both arrays. The aggregate RMSE pools all three Cartesian components across every selected atom, and a site passes only when both its vector difference and the aggregate RMSE meet your protocol limits.
 
 ## Stage one candidate from disk
 
-In the source tree, use the three files above. Store a single EXTXYZ frame with its periodic cell in `frozen_structure.xyz`. The command reads an existing result and creates a fresh directory. Check both input hashes in `manifest.json` and inspect `candidate.xyz` before assigning training roles.
+From the source checkout, place the single-frame EXTXYZ structure (with periodic cell) in `frozen_structure.xyz` alongside `output.log` and `exit_code`. The script reads the completed calculation without launching CP2K and writes a fresh output directory; check both input hashes in `manifest.json` and inspect `candidate.xyz` before assigning training roles:
 
 ```bash
 python examples/cp2k_dataset_export.py existing-single-point new-nep-dataset --source-group thermal-trajectory-005

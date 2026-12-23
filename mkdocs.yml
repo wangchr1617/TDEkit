@@ -3,6 +3,11 @@ site_url: https://wangchr1617.github.io/TDEkit/
 repo_url: https://github.com/wangchr1617/TDEkit
 repo_name: wangchr1617/TDEkit
 
+extra:
+  alternate:
+    - {name: English, lang: en, link: "./"}
+    - {name: 简体中文, lang: zh, link: "zh/"}
+
 extra_css:
   - stylesheets/manual.css
 
@@ -17,26 +22,29 @@ theme:
   palette:
     - media: "(prefers-color-scheme)"
       scheme: default
-      primary: indigo
-      accent: indigo
+      primary: teal
+      accent: teal
       toggle:
         icon: material/brightness-auto
         name: Follow system / 跟随系统
     - media: "(prefers-color-scheme: light)"
       scheme: default
-      primary: indigo
-      accent: indigo
+      primary: teal
+      accent: teal
       toggle:
         icon: material/brightness-7
         name: Light mode / 浅色模式
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
-      primary: black
-      accent: indigo
+      primary: teal
+      accent: teal
       toggle:
         icon: material/brightness-4
         name: Dark mode / 深色模式
   features:
+    - navigation.path
+    - navigation.instant
+    - navigation.instant.prefetch
     - navigation.tabs
     - navigation.sections
     - navigation.indexes
@@ -44,6 +52,7 @@ theme:
     - navigation.top
     - toc.follow
     - content.code.copy
+    - content.code.annotate
     - search.suggest
     - search.highlight
     - search.share
@@ -54,20 +63,28 @@ plugins:
       jieba_dict_user: overrides/terms.txt
       separator: '[\s\-\u200b]+'
   - i18n:
+      # The header survives page swaps. overrides/main.html refreshes its links.
+      reconfigure_material: false
       docs_structure: suffix
       fallback_to_default: true
       languages:
         - locale: en
           default: true
+          theme: {language: en}
           name: English
           build: true
         - locale: zh
+          theme: {language: zh}
           name: 简体中文
           build: true
           nav_translations:
             Home: 首页
-            Examples: 示例
-            Example gallery: 示例索引
+            Tutorials: 教程
+            Tutorial overview: 教程总览
+            Silicon and directions: 硅超胞与晶向
+            Recoil velocity: 反冲初速度
+            Local forces: 局域力
+            LAMMPS preflight: LAMMPS 预检
             Silicon tutorial: 硅反冲教程
             Python API: Python 接口
             MACE to recoil: MACE 微调与反冲
@@ -90,15 +107,13 @@ plugins:
 markdown_extensions:
   - admonition
   - attr_list
+  - md_in_html
   - tables
   - toc:
       permalink: true
       slugify: !!python/name:markdown.extensions.toc.slugify_unicode
   - pymdownx.highlight:
       anchor_linenums: true
-  - pymdownx.snippets:
-      base_path: docs/examples
-      check_paths: true
   - pymdownx.superfences
   - pymdownx.tabbed:
       alternate_style: true
@@ -123,12 +138,19 @@ nav:
     - CP2K to NEP: cp2k-nep-dataset.md
     - NEP–ZBL fitting: nep-zbl.md
     - Interoperability: upstream-interoperability.md
-  - Examples:
-    - Example gallery: gallery.md
+  - Tutorials:
+    - Tutorial overview: gallery.md
+    - Silicon and directions: directions.md
+    - Recoil velocity: launch.md
     - Damage probability: damage_scan.md
     - Ge–Te repulsion: pair_force.md
+    - Local forces: local_error.md
+    - LAMMPS preflight: inspect_si.md
   - Reference:
     - Python API: api.md
     - Engine validation: validation.md
     - Development: development.md
     - Changes in 1.1.0: preview.md
+
+hooks:
+  - tools/notebooks.py

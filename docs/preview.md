@@ -1,16 +1,16 @@
 # Changes in 1.1.0
 
-Install from the 1.1.0 checkout with `python -m pip install .` and check the installed version with `python -c "import tdekit; print(tdekit.__version__)"`. The first example below uses a script from the source tree.
+Install TDEkit from PyPI with `python -m pip install tdekit` and verify the version via `python -c "import tdekit; print(tdekit.__version__)"`. (The helper script shown below is included in the source checkout.)
 
-- `standalone_mace` prepares a LAMMPS command for a compatible MACE export. Run `tdekit --standalone --inspect --config job.json` to check inputs without loading weights or starting the engine. Execution requires a separately verified artifact digest.
-- New job summaries include `credibility`. The statistical checks alone cannot establish a displacement threshold. Use `assess_credibility` to interpret existing summaries without rewriting them.
-- `export_feedback` selects unlabelled configurations for later review. `compare_local_forces` compares forces by atom ID.
+- `standalone_mace` generates LAMMPS fields for a compatible MACE export. Run `tdekit --standalone --inspect --config job.json` to verify inputs without loading weights or starting the engine; execution still requires a separately verified artifact digest.
+- New job summaries include a `credibility` block reflecting that statistical checks alone cannot establish a displacement threshold. Call `assess_credibility` to evaluate older summaries without modifying them.
+- `export_feedback` packages unlabelled search frames for later review, and `compare_local_forces` compares force arrays by source atom ID.
 
 See the [job contract](tde-job.md) and [migration guide](recoil-workflow.md) for compatibility and validation details.
 
 ## Resume an engine job
 
-The recoil workflow with `examples/si_recoil_job.py` and `tdekit.cli` supports a single recoil, a single direction or a direction scan. Install the analysis extra and provide an approved GPUMD executable and a single-element Si NEP4 file. From the checkout root, set `GPUMD` and `SI_NEP` to their absolute paths.
+Combined with `examples/si_recoil_job.py`, `tdekit.cli` supports single-recoil, single-direction, and multi-direction scans. From a repository checkout with the `analysis` extra installed, set `GPUMD` and `SI_NEP` to your GPUMD binary and single-element Si NEP4 file:
 
 ```bash
 python examples/si_recoil_job.py runs/si --engine gpumd \
@@ -18,13 +18,13 @@ python examples/si_recoil_job.py runs/si --engine gpumd \
 python -m tdekit.cli --config runs/si/job.json --work-dir runs/results
 ```
 
-To resume, repeat only the second command with unchanged inputs and the same work directory. For LAMMPS use a new directory, `--engine lammps`, Si.sw and the LAMMPS executable. Keep `--command` last. Managed jobs apply runtime checks to ML-IAP artifacts and launch options. A standalone backend expects a protocol already reviewed by its caller.
+To resume an interrupted scan, repeat only the second command with unchanged inputs and the same work directory. For LAMMPS, use a fresh directory with `--engine lammps`, `Si.sw`, and your LAMMPS executable (keep `--command` last). Managed jobs enforce runtime checks on ML-IAP artifacts and launch flags; standalone backends rely on protocols reviewed by the caller.
 
-The 1 fs Si example checks timing and restart behavior. To estimate damage, use equilibrated initial states, separate search and verification pools and a justified observation time. Paired states across energies do not add independent repeats. Crystal directions refer to the supplied cell vectors. Use impulse mode for a zero-energy control.
+The 1 fs Si example checks timing and restart mechanics. To estimate real damage probabilities, prepare equilibrated initial states, keep search and verification pools disjoint, and justify the observation time. (Paired states across energies do not create extra independent repeats.) Crystal directions refer to the input cell vectors, and zero-energy controls should use `impulse` mode.
 
 ## Compare local forces by atom ID
 
-The separate `tdekit.local_forces` module compares two force arrays in eV/Å even when their row order and size differ. Before comparing [CP2K labels](cp2k-nep-dataset.md), verify common source atoms, coordinates and axes. The limits here are illustrative.
+The `tdekit.local_forces` module compares two force arrays (in eV/Å) even when atom counts and row ordering differ. Before comparing real [CP2K labels](cp2k-nep-dataset.md), confirm matching source atoms, coordinates, and axes. The thresholds below are illustrative:
 
 ```python
 from tdekit.local_forces import compare_local_forces
@@ -38,4 +38,4 @@ result = compare_local_forces(
 print(round(result.component_rmse, 4), result.accepted_site_ids)
 ```
 
-The component RMSE pools all six selected components and equals **0.0826 eV/Å**. Only atom 10 passes the site limit. Atom 20 has a comparison-minus-reference vector of (0.20, 0, 0) eV/Å. If the aggregate limit drops to 0.08, no sites are accepted.
+Pooling all six selected components gives an RMSE of **0.0826 eV/Å**. Only atom 10 passes the site limit; atom 20 has a difference vector of `(0.20, 0, 0)` eV/Å. Dropping the aggregate limit to `0.08` leaves no accepted sites.

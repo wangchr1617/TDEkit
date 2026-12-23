@@ -85,3 +85,6 @@ zbl.in
 
 # MkDocs output
 /site/
+
+# Local notebook state
+.ipynb_checkpoints/
