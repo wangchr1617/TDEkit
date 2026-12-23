@@ -1,6 +1,12 @@
-# Development preview
+# Changes in 1.1.0
 
-TDEkit 1.1.0.dev1 includes both the job runner and local force comparison. The first example uses a script from the source tree. For the 1.0.0 release, see [single recoils](single-recoil.md) and [damage scans](damage_scan.md).
+Install from the 1.1.0 checkout with `python -m pip install .` and check the installed version with `python -c "import tdekit; print(tdekit.__version__)"`. The first example below uses a script from the source tree.
+
+- `standalone_mace` prepares a LAMMPS command for a compatible MACE export. Run `tdekit --standalone --inspect --config job.json` to check inputs without loading weights or starting the engine. Execution requires a separately verified artifact digest.
+- New job summaries include `credibility`. The statistical checks alone cannot establish a displacement threshold. Use `assess_credibility` to interpret existing summaries without rewriting them.
+- `export_feedback` selects unlabelled configurations for later review. `compare_local_forces` compares forces by atom ID.
+
+See the [job contract](tde-job.md) and [migration guide](recoil-workflow.md) for compatibility and validation details.
 
 ## Resume an engine job
 

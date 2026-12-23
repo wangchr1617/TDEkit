@@ -219,7 +219,7 @@ GPU 导出自动补齐 Kokkos 参数，ML-IAP 会追加所需的包选项。CPU 
 按 3N 个自由度计算并保留整体漂移，不能证明已平衡。
 
 对已核实的 v1 摘要调用 `tdekit.assess_credibility(summary)`。新摘要自带
-`credibility` 字段。1.1.0.dev1 尚未建立阈能，`threshold_established=false`，
+`credibility` 字段。1.1.0 的统计筛查不能单独确定阈能，`threshold_established=false`，
 新摘要顶层和 `credibility` 均为 `exploratory=true`。势函数的 `md_validated` 和
 `irradiation_validated` 仍分别沿用回执值。完整恢复旧结果时保留原文件字节，旧顶层
 `exploratory` 可能只反映势资格，应通过上述函数解读。统计筛查要求各方向搜索和独立验证完整，无观测下降，

@@ -6,6 +6,8 @@ Python library for primary knock-on atom (PKA) simulation, directional threshold
 displacement energy (TDE) workflows and configuration selection for
 neuroevolution potentials (NEP).
 
+[Changes in 1.1.0](docs/preview.md) · [1.1.0 变更说明](docs/preview.zh.md)
+
 ## Installation
 
 Use Python 3.9 or newer. From a checkout, install the core library and

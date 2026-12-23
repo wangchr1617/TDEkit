@@ -337,7 +337,7 @@ These instantaneous values do not establish equilibration.
 ### How much does the scan support?
 
 `assess_credibility(summary)` accepts a verified v1 summary. Fresh jobs also
-save its output as `credibility`. In 1.1.0.dev1, fresh summaries report
+save its output as `credibility`. In 1.1.0, fresh summaries report
 `exploratory=true` at both levels because `threshold_established=false`.
 `md_validated` and `irradiation_validated` retain their independent receipt
 values. Fully recovered historical summaries retain their original bytes.

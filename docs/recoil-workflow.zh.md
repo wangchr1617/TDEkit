@@ -170,4 +170,4 @@ energy, probability = search.find_tde(
 - `count_defects(frame, data)` 仍可用作 OVITO 回调。`final_defect_summary.txt` 保留制表符分隔的 `Timestep`、`Frenkel_pairs`。历史文件 `defect_evolution_history.txt` 另在首列写入保留四位小数的 `Energy(eV)`。`Timestep` 表示从 0 开始的帧序号。物理时间应读 `time_fs`。LAMMPS metal 轨迹的 ps 乘 1000 得到 fs。数值型 LAMMPS 原子类型配合元素名参考时须提供完整 `type_map`。
 - GPUMD 的 `dump_xyz` 仍默认输出八位小数的科学计数格式。写给引擎的 `model.xyz` 改用十六位小数，避免启动速度舍入。`replace` 使用 ASE 单位精确指定 PKA 最终动能，补偿净动量。`impulse` 指定速度增量的动能。请分别查看增量动能和体系实际动能变化，旧模拟值可能有差异。
 - 旧版本把同一初态重复运行所得的命中率不适合作独立概率。现在多样本和验证要求独立热态池。旧 `exponential_growth_search` 在首个能量已命中时仍返回推测下界 `init_energy / 2`，该值不能作为实测跨越证据。新汇总只在相邻已测点之间记录向上跨越，`observed_decrease` 只描述实测回落。
-- 发布建议为 **1.1.0**，列明新增参数、单位修正及无效输入拒绝条件。若未来更换历史方向默认值、删除旧接口或改变返回结构，应先提供弃用期，再按主版本升级。此建议不改变当前包版本。
+- 独立 MACE 接口与分析工具见[1.1.0 变更说明](preview.md)。原有方向默认值与返回结构保持不变。

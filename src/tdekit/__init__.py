@@ -8,7 +8,7 @@ from .feedback import export_feedback
 from ._results import assess_credibility
 from importlib import import_module
 
-__version__ = "1.1.0.dev1"
+__version__ = "1.1.0"
 __author__ = "Changrui Wang <wangchr1617@gmail.com>, Yidong Li <liyidong2023@buaa.edu.cn>"
 __license__ = "MIT"
 

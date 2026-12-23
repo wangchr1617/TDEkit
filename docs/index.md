@@ -45,4 +45,4 @@ symmetry reduction, two runnable Si checks and safe recovery.
 - [Check CP2K labels and export NEP data](cp2k-nep-dataset.md) or [fit and compare short-range ZBL contributions](nep-zbl.md).
 - [Read upstream datasets and trajectories](upstream-interoperability.md) and review the [development scope](development.md).
 
-See the [development preview](preview.md) for resumable jobs and force comparisons by source atom ID.
+See [changes in 1.1.0](preview.md) for standalone MACE jobs and force comparisons by source atom ID.

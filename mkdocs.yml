@@ -69,7 +69,7 @@ plugins:
             Python examples: Python 示例
             Damage probability: 损伤概率
             Ge–Te repulsion: Ge–Te 短程排斥
-            Development preview: 开发版预览
+            Changes in 1.1.0: 1.1.0 变更说明
             Recoil simulations: 反冲模拟
             TDE job and recovery: TDE 作业与恢复
             Single recoil: 单次反冲
@@ -123,4 +123,4 @@ nav:
     - Engine validation: validation.md
     - Interoperability: upstream-interoperability.md
     - Development: development.md
-    - Development preview: preview.md
+    - Changes in 1.1.0: preview.md

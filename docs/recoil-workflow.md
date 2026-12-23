@@ -300,8 +300,5 @@ inspect an explicit energy scan and the individual sample outcomes.
   `init_energy / 2`. It cannot serve as a measured crossing. The job
   summary reports upward crossings only between adjacent measured points.
   `observed_decrease` describes measured declines without claiming significance.
-- **1.1.0** is the suggested next release for the added interfaces, unit
-  corrections and rejection of invalid inputs. Retire an API, change return
-  shapes or change historical direction defaults only after a deprecation
-  period and a major version increment. This recommendation leaves the
-  package version unchanged.
+- See [changes in 1.1.0](preview.md) for the standalone MACE interface and
+  analysis tools. Historical direction defaults and return shapes are unchanged.

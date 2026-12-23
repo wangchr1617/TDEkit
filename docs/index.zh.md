@@ -44,4 +44,4 @@ pip install tdekit
 - [核验 CP2K 标签并导出 NEP 数据](cp2k-nep-dataset.md)，或[拟合和比较短程 ZBL 贡献](nep-zbl.md)。
 - [读取上游数据集与轨迹](upstream-interoperability.md)，了解[开发范围](development.md)。
 
-[开发版预览](preview.md)介绍可恢复的反冲作业和按来源原子 ID 比较局域力的方法。
+[1.1.0 变更说明](preview.md)介绍独立 MACE 作业和按来源原子 ID 比较局域力的方法。

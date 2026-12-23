@@ -1,6 +1,12 @@
-# 开发版预览
+# 1.1.0 变更说明
 
-TDEkit 1.1.0.dev1 同时包含作业运行和局域力对比功能。第一个示例还需使用源码中的脚本。使用 1.0.0 发行版时，可参考[单次反冲](single-recoil.md)和[损伤概率扫描](damage_scan.md)。
+在 1.1.0 源码根目录执行 `python -m pip install .`，再用 `python -c "import tdekit; print(tdekit.__version__)"` 核对安装版本。下方第一个示例还需使用源码中的脚本。
+
+- `standalone_mace` 为兼容的 MACE 导出物准备 LAMMPS 命令。`tdekit --standalone --inspect --config job.json` 仅预检输入，不加载权重或启动引擎。执行前仍需独立核实制品摘要。
+- 新作业摘要包含 `credibility`。仅凭统计筛查不能确定离位阈能。可用 `assess_credibility` 解读已有摘要，原文件保持不变。
+- `export_feedback` 可选出待复核的无标签构型。`compare_local_forces` 按原子 ID 对比局域力。
+
+兼容性与验收细节见[作业契约](tde-job.md)和[迁移指南](recoil-workflow.md)。
 
 ## 恢复引擎作业
 
