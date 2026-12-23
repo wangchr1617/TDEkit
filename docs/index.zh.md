@@ -1,8 +1,8 @@
 # TDEkit
 
-从一个初级碰撞原子（PKA）出发，模拟反冲、跟踪晶格缺陷并估计不同方向的离位阈能（TDE）。TDEkit 以 ASE 结构为输入，对接 GPUMD、LAMMPS 和 CP2K，也可为神经演化势（NEP）准备数据集。
+TDEkit 是面向原子反冲模拟、辐照损伤分析与离位阈能（TDE）研究的多引擎 Python 科研工具库。从 ASE 结构中选取初级碰撞原子（PKA），用 LAMMPS 或 GPUMD 模拟反冲，再通过 OVITO 跟踪缺陷。CP2K 可用于单次反冲和参考标注。
 
-[单次反冲](single-recoil.md)  [晶格占位](occupancy.md)  [Ge–Te 短程排斥](pair_force.md)
+[硅反冲教程](tutorial.md)  [示例索引](gallery.md)  [MACE 微调与反冲](joint.md)  [Python 接口](api.md)
 { .paths }
 
 ## 从重复试验估计损伤概率
@@ -17,7 +17,8 @@
 需要 Python 3.9 或更高版本。核心包依赖 ASE 和 NumPy，模拟引擎和势文件由用户提供。
 
 ```bash
-pip install tdekit
+python -m pip install tdekit==1.1.0
+python -c "import tdekit; print(tdekit.__version__)"
 ```
 
 按任务选择可选依赖。分析依赖应装在运行 OVITO 的环境里。

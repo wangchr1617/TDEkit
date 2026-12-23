@@ -11,7 +11,7 @@ ts = TDESearch(
     precision=0.1
 )
 
-prepath = Path('/home/changruiwang-ICME/Irradiation/train/GT').resolve()
+prepath = (Path(os.environ['NEP_ROOT'])).resolve()
 
 run_in_relax = [
     f'potential {prepath}/0/nep.txt',

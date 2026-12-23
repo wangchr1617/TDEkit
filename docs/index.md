@@ -1,8 +1,8 @@
 # TDEkit
 
-Simulate a primary knock-on atom (PKA), track lattice defects and estimate a directional threshold displacement energy (TDE). TDEkit connects ASE structures to GPUMD, LAMMPS and CP2K. It also prepares datasets for neuroevolution potentials (NEP).
+TDEkit is a multi-engine Python library for atomic recoil simulations, radiation damage analysis and threshold displacement energy (TDE) studies. Select a primary knock-on atom (PKA) in an ASE structure, simulate a recoil with LAMMPS or GPUMD and track defects with OVITO. CP2K supports single-recoil checks and reference labelling.
 
-[Single recoil](single-recoil.md)  [Lattice occupancy](occupancy.md)  [Ge–Te repulsion](pair_force.md)
+[Silicon tutorial](tutorial.md)  [Examples](gallery.md)  [MACE to recoil](joint.md)  [Python API](api.md)
 { .paths }
 
 ## Estimate damage probability from repeated trials
@@ -17,7 +17,8 @@ Synthetic trials cross 50% between 25 and 30 eV. Error bars show pointwise Wilso
 Use Python 3.9 or newer. The core package requires ASE and NumPy. Supply your own simulation engine and potential files.
 
 ```bash
-pip install tdekit
+python -m pip install tdekit==1.1.0
+python -c "import tdekit; print(tdekit.__version__)"
 ```
 
 Choose extras by task. Install the analysis extra in the environment that runs OVITO.

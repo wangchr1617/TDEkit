@@ -3,3 +3,4 @@ recursive-include tests test_*.py
 include examples/data/potentials/0.txt
 
 include examples/si_recoil_job.py
+include examples/cp2k_dataset_export.py

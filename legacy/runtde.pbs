@@ -27,6 +27,6 @@ export C_INCLUDE_PATH=/opt/gcc/gcc-9.3.0/include:$C_INCLUDE_PATH
 export CPLUS_INCLUDE_PATH=/opt/gcc/gcc-9.3.0/include:$CPLUS_INCLUDE_PATH
 
 export CUDA_VISIBLE_DEVICES=1
-export PATH=/home/changruiwang-ICME/Software/GPUMD-4.0/src:${PATH}
+export PATH="${GPUMD_BIN:?Set GPUMD_BIN to the executable directory}:${PATH}"
 
 python tdesearch.py >> output

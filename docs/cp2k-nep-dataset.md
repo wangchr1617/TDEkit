@@ -1,14 +1,13 @@
 # CP2K labels and NEP datasets
 
 The label reader accepts one completed Quickstep `ENERGY_FORCE` output
-with the W4 indexed `FORCES|` Hartree/bohr table, a GPa stress tensor, and
+with the indexed `FORCES|` Hartree/bohr table, a GPa stress tensor, and
 printed cell and Cartesian coordinates. The caller supplies the process
 exit code and the frozen ASE structure. The reader checks normal
 termination, SCF convergence, cell and atom ordering, and coordinate
 agreement modulo periodic images. It converts total energy to eV, forces
 to eV/Å, and CP2K's pressure-positive stress to virial in eV using
-`virial = stress_GPa * volume_A3 / 160.2176634`. The parser and geometry
-checks are adapted from W4's `verify_label.py` and `audit_production.py`.
+`virial = stress_GPa * volume_A3 / 160.2176634`.
 
 ```python
 from pathlib import Path
@@ -72,21 +71,10 @@ components of every selected atom. Accepted IDs meet the per-site vector
 limit and the aggregate RMSE limit. Choose both limits for the intended
 numerical protocol.
 
-## Reproduce the W4 audit
+## Stage one candidate from disk
 
-From an installed TDEkit source checkout:
+In the source tree, use the three files above. Store a single EXTXYZ frame with its periodic cell in `frozen_structure.xyz`. The command reads an existing result and creates a fresh directory. Check both input hashes in `manifest.json` and inspect `candidate.xyz` before assigning training roles.
 
 ```bash
-python examples/cp2k_dataset_export.py \
-  /path/to/w4/workdir/nep_train/public_cp2k_v1_20261104/cp2k_relabel_168_20261110 \
-  /path/to/extracted/public/Database \
-  /path/to/fresh/output
+python examples/cp2k_dataset_export.py existing-single-point new-nep-dataset --source-group thermal-trajectory-005
 ```
-
-The script reads archived output only. It rechecks the frozen ASI candidate
-list, CP2K input and output hashes, original structures, six public source
-frames and their reference labels, the original numerical bridge criteria,
-and a round trip of all exported labels. It also audits the historical
-Iter7 and public splits. Results are written to `w4_audit.json`. Public
-bridge frames are development references and are not copied into the
-candidate dataset.

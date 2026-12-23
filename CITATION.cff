@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "Please cite the software version used in your work."
+title: "TDEkit"
+type: software
+authors:
+  - family-names: Wang
+    given-names: Changrui
+  - family-names: Li
+    given-names: Yidong
+version: "1.1.0"
+license: MIT
+repository-code: "https://github.com/wangchr1617/TDEkit"
+url: "https://wangchr1617.github.io/TDEkit/"

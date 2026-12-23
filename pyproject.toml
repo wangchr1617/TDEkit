@@ -5,13 +5,13 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "tdekit"
 dynamic = ["version"]
-description = "Atomistic recoil simulation and NEP dataset tools"
+description = "Multi-engine Python tools for atomic recoil simulations, radiation damage analysis and threshold displacement energy studies"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{name = "Changrui Wang", email = "wangchr1617@gmail.com"}]
-keywords = ["atomistic simulation", "radiation damage", "displacement energy", "NEP", "ASE"]
+keywords = ["PKA", "threshold displacement energy", "radiation damage", "LAMMPS", "GPUMD", "NEP", "MACE"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Topic :: Scientific/Engineering :: Physics",

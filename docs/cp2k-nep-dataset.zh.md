@@ -1,6 +1,6 @@
 # CP2K 标签与 NEP 数据集
 
-标签读取器每次接收一份完整的 Quickstep `ENERGY_FORCE` 输出，要求含 W4 使用的带索引 `FORCES|` 表（Hartree/bohr）、以 GPa 表示的应力张量，以及打印出的晶胞和笛卡尔坐标。调用者提供进程退出码和冻结的 ASE 结构。读取器核验程序是否正常结束、SCF 是否收敛、晶胞与原子顺序是否一致，并在允许等价周期镜像的条件下核对坐标。总能量换算为 eV，力换算为 eV/Å，CP2K 以压缩为正的应力按 `virial = stress_GPa * volume_A3 / 160.2176634` 转换为维里张量（eV）。解析与几何检查改编自 W4 的 `verify_label.py` 和 `audit_production.py`。
+标签读取器每次接收一份完整的 Quickstep `ENERGY_FORCE` 输出，要求含 带索引 `FORCES|` 表（Hartree/bohr）、以 GPa 表示的应力张量，以及打印出的晶胞和笛卡尔坐标。调用者提供进程退出码和冻结的 ASE 结构。读取器核验程序是否正常结束、SCF 是否收敛、晶胞与原子顺序是否一致，并在允许等价周期镜像的条件下核对坐标。总能量换算为 eV，力换算为 eV/Å，CP2K 以压缩为正的应力按 `virial = stress_GPa * volume_A3 / 160.2176634` 转换为维里张量（eV）。
 
 ```python
 from pathlib import Path
@@ -27,17 +27,27 @@ write_nep_dataset("new-nep-dataset", [frame])
 
 训练样本归属尚待确认时，先用 `candidate` 暂存数据。程序写出包含总能量、力和维里张量的 `candidate.xyz`，以及记录帧序、来源组、构型指纹和数据集 SHA-256 的 JSON 清单。`bridge` 条目不导出到 XYZ。
 
-## 复现 W4 审计
+## 比较嵌套结构的局域力
 
-安装 TDEkit 后，在源码仓库根目录执行以下命令。
+传给 `tdekit.local_forces.compare_local_forces` 的两组力均以 eV/Å 表示，另附每行对应的来源原子 ID 和待核对的位点 ID。事先检查原子来源、几何和坐标轴。两组的原子数与排列顺序可以不同。
 
-```bash
-python examples/cp2k_dataset_export.py \
-  /path/to/w4/workdir/nep_train/public_cp2k_v1_20261104/cp2k_relabel_168_20261110 \
-  /path/to/extracted/public/Database \
-  /path/to/fresh/output
+```python
+from tdekit.local_forces import compare_local_forces
+
+check = compare_local_forces(
+    inner.forces_ev_angstrom, outer.forces_ev_angstrom,
+    reference_ids=inner_source_ids, comparison_ids=outer_source_ids,
+    site_ids=target_ids, component_rmse_limit=0.15, vector_difference_limit=0.15,
+)
+print(check.component_rmse, check.accepted_site_ids)
 ```
 
-脚本只读取归档输出，重新检查冻结的 ASI 候选清单、CP2K 输入输出哈希、原始结构、六个公开来源帧及其参考标签、原有数值衔接判据，并对所有导出标签做写出后回读核验。它也审计历史 Iter7 和公开数据划分。结果写入 `w4_audit.json`。公开的衔接帧用作开发参考，不复制进候选数据集。
+结果中记录比较值减参考值的矢量、欧氏范数和双方行号。总体 RMSE 取所有选中原子的三个分量计算。通过的位点需要同时满足逐位点矢量差和总体 RMSE 限值。两者均应按具体数值协议设定。
 
-按来源原子 ID 比较局域力的方法见[1.1.0 变更说明](preview.md)。
+## 从文件暂存一个候选构型
+
+在源码目录中使用上文三个文件。`frozen_structure.xyz` 应含单帧 EXTXYZ 结构及周期晶胞。命令仅读取已有计算结果，写入新目录。分配训练角色前，核对 `manifest.json` 中两份输入的摘要，并检查 `candidate.xyz`。
+
+```bash
+python examples/cp2k_dataset_export.py existing-single-point new-nep-dataset --source-group thermal-trajectory-005
+```

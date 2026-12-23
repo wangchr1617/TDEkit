@@ -1,12 +1,14 @@
 # Engine validation
 
+For the Si checks with LAMMPS SW and MACE ML-IAP, see the [joint workflow and validation report](joint.md).
+
 ## 2026-11-11
 
 | Engine | Actual execution | Checks |
 | --- | --- | --- |
 | LAMMPS 30 Sep 2026, macOS | 32 Ar atoms, four NVE steps, 0 and 1 eV | Two frames per case, sorted atom IDs, finite positions and velocities, initial PKA energy recovered from the dump |
 | CP2K 2026.2 (`67b5da8`), macOS | Quickstep PBE water molecule, two 0.1 fs NVE steps, 0 and 1 eV | Three converged SCF calculations and three position and velocity frames per case, finite energy table, correct initial velocities and kinetic energy |
-| GPUMD 5.3, cluster-alkemie | PBS `386042.mu01`, `gpu05`, 96 GeTe atoms, 0 and 1 eV | Normal GPUMD completion marker, reference and final frames, finite thermo and restart, expected initial recoil velocity, explicit OVITO container execution and a zero-pair summary for each case |
+| GPUMD 5.3, GPU | 96 GeTe atoms, 0 and 1 eV | Normal GPUMD completion marker, reference and final frames, finite thermo and restart, expected initial recoil velocity, explicit OVITO container execution and a zero-pair summary for each case |
 
 GPUMD executable SHA256
 `15605ebbd78a2910269a992b0e1d7779634a5179fa8009e37c565346294592e6`.
@@ -29,7 +31,7 @@ transferability of an interatomic potential.
 
 ## GPUMD check of the exported ZBL parameters
 
-PBS job `386044.mu01` ran six fixed-geometry single points on `gpu05`
+Six fixed-geometry single points ran on GPU
 using the same GPUMD executable. The code compared the difference between
 the original and candidate full potentials against the analytical ZBL
 difference with the NEP backbone held fixed.
@@ -46,7 +48,7 @@ Maximum absolute differences against the Python evaluator were
 
 ## Bounded TDE search on GPUMD
 
-PBS job `386055.mu01` ran on `gpu05` with the same GPUMD executable and
+A bounded search ran on GPU with the same GPUMD executable and
 the configured OVITO container. It reran the 0 and 1 eV smoke cases and
 exercised `find_tde` through its exact 0.75 eV limit. Both explicit initial
 states were evaluated at 0.5 and 0.75 eV. All four search runs had zero
@@ -68,7 +70,7 @@ cases with the existing example inputs on 2026-11-11.
 | --- | --- |
 | LAMMPS 30 Sep 2026 on macOS | 32 Ar atoms, 0 and 0.4 fs, explicit atom IDs, initial velocity and PKA kinetic energy. A separate rotated triclinic 27-atom case verified coordinate and velocity conversion back to the original basis. |
 | CP2K 2026.2 on macOS | Quickstep PBE water, 0, 0.1 and 0.2 fs, three converged SCF calculations per case. Position and velocity frames agreed with the energy table and reproduced the initial 0 and 1 eV kinetic energies. |
-| GPUMD 5.3 on cluster-alkemie | PBS `386059.mu01` on `gpu05`, 96 GeTe atoms, 0 and 0.2 fs. Initial PKA kinetic energy recovered from the dumped velocity was 0 and 0.99999990 eV. |
+| GPUMD 5.3 on GPU | 96 GeTe atoms, 0 and 0.2 fs. Initial PKA kinetic energy recovered from the dumped velocity was 0 and 0.99999990 eV. |
 
 All 23 returned result and receipt files and 18 staged input files
 matched their SHA-256 manifests. The transferred trajectories

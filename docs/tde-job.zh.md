@@ -218,6 +218,8 @@ GPU 导出自动补齐 Kokkos 参数，ML-IAP 会追加所需的包选项。CPU 
 `thermal_temperatures_K` 按搜索与验证的热态输入顺序给出反冲前瞬时动温，
 按 3N 个自由度计算并保留整体漂移，不能证明已平衡。
 
+### 如何判断统计证据
+
 对已核实的 v1 摘要调用 `tdekit.assess_credibility(summary)`。新摘要自带
 `credibility` 字段。1.1.0 的统计筛查不能单独确定阈能，`threshold_established=false`，
 新摘要顶层和 `credibility` 均为 `exploratory=true`。势函数的 `md_validated` 和
@@ -227,8 +229,18 @@ GPU 导出自动补齐 Kokkos 参数，ML-IAP 会追加所需的包选项。CPU 
 逐点区间未校正多重比较。`precision_eV` 仅为能量网格间距。步长、时长、尺寸收敛，
 方向覆盖、热态独立性和缺陷持续性仍需独立证据。筛查通过后仍属探索。
 
-可用 `tdekit.export_feedback(work_dir, output, case_sha256=record["sha256"], seed=seed, selections={1: ("short_range", None)})`
-提名搜索轨迹第 1 帧（从 0 开始）。提供真实热态种子及人工标注原因
+### 可选的无标签反馈
+
+从已核实的原生结果按完成记录摘要选择 **搜索** 记录 `record`，保留完整作业目录。用实际的热初态种子 `thermal_seed` 和从 0 开始的占位帧索引，提名第 1 帧供人工复核。
+
+```python
+from tdekit import export_feedback
+
+export_feedback("runs/scan", "review-001", case_sha256=record["sha256"],
+                seed=thermal_seed, selections={1: ("short_range", None)})
+```
+
+提供人工标注原因
 `high_energy`、`short_range` 或 `uncertain`，后者须附力不确定度（eV/Å）。
 仅接受已完成的搜索记录，拒绝验证记录。输出仅有全周期几何的 `candidates.extxyz`
 与记录请求能量、方向、时刻、不同原子间的最短周期距离及来源摘要的 `feedback.json`。

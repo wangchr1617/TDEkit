@@ -6,7 +6,7 @@ import shutil
 
 ts = TDESearch()
 
-nep_file = Path('/home/changruiwang-ICME/Irradiation/train/GT/0/nep.txt').resolve()
+nep_file = (Path(os.environ['NEP_ROOT']) / '0/nep.txt').resolve()
 
 run_in_relax = [
     f'potential {nep_file}',

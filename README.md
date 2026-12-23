@@ -1,89 +1,75 @@
 # TDEkit
 
-[Documentation (English)](https://wangchr1617.github.io/TDEkit/) · [简体中文文档](https://wangchr1617.github.io/TDEkit/zh/)
+[English manual](https://wangchr1617.github.io/TDEkit/) · [简体中文手册](https://wangchr1617.github.io/TDEkit/zh/) · [Examples](https://wangchr1617.github.io/TDEkit/gallery/) · [Changes in 1.1.0](https://wangchr1617.github.io/TDEkit/preview/)
 
-Python library for primary knock-on atom (PKA) simulation, directional threshold
-displacement energy (TDE) workflows and configuration selection for
-neuroevolution potentials (NEP).
+TDEkit is a Python library for atomic recoil simulations, radiation damage
+analysis and directional threshold displacement energy (TDE) studies.
+Start with an ASE structure, designate a primary knock-on atom (PKA), then
+track vacancies and excess atoms at a common observation time.
+The summary reports damage counts, pointwise probability intervals and
+energy brackets for each direction.
 
-[Changes in 1.1.0](docs/preview.md) · [1.1.0 变更说明](docs/preview.zh.md)
+## Try the core library
 
-## Installation
-
-Use Python 3.9 or newer. From a checkout, install the core library and
-check the historical direction counts without an engine or a platform account.
+Use Python 3.9 or newer. This silicon example needs only the core installation.
 
 ```bash
-python -m pip install .
-python - <<'PYTHON'
-from tdekit import generate_direction_table, generate_uniform_direction_table
-assert len(generate_direction_table(1)) == 13
-assert len(generate_uniform_direction_table(100)) == 50
+python -m pip install tdekit==1.1.0
+python - <<'PY'
+from ase.build import bulk
+from tdekit import cartesian_direction, generate_direction_table
+
+si = bulk("Si", "diamond", a=5.43, cubic=True).repeat((3, 3, 3))
+axis = cartesian_direction([1, 1, 0], si.cell)
+print(len(si), axis.round(4))
 assert len(generate_direction_table(1, mode="full")) == 26
-PYTHON
+PY
 ```
 
-See [standalone use and migration](docs/recoil-workflow.md) or
-[独立使用与迁移](docs/recoil-workflow.zh.md) for raw GPUMD input, trusted
-shared potentials, external OVITO, direction modes and scientific changes.
+Expect 216 atoms and a Cartesian unit vector close to (0.7071, 0.7071, 0).
+The full grid retains both signs. The default historical grid contains 13
+directions at this cutoff. See the [Si walkthrough](https://wangchr1617.github.io/TDEkit/tutorial/)
+for thermal states, impulse energy and the first trajectory check.
 
-To run the regression suite from a repository checkout, install the source with
-the fitting and OVITO analysis dependencies.
+## Select a calculation
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install -e ".[fit,analysis]"
-python -m unittest discover -s tests -v
-```
+| Task | Engine and input | Guide |
+| --- | --- | --- |
+| Check one recoil, scan a grid or resume interrupted cases | LAMMPS with Si SW or GPUMD with Si NEP | [Job setup](https://wangchr1617.github.io/TDEkit/tde-job/) |
+| Use an exported MACE potential | LAMMPS with ML-IAP/Kokkos or LibTorch | [Model handoff](https://wangchr1617.github.io/TDEkit/joint/) |
+| Check initial conditions with electronic structure MD | CP2K with a caller-supplied input deck | [Single-recoil API](https://wangchr1617.github.io/TDEkit/single-recoil/) |
+| Analyze a trajectory against a reference lattice | OVITO, fixed-cell snapshots | [Site occupancy](https://wangchr1617.github.io/TDEkit/occupancy/) |
+| Prepare candidate data or examine short-range forces | CP2K single points or NEP–ZBL | [Dataset export](https://wangchr1617.github.io/TDEkit/cp2k-nep-dataset/) · [Repulsion](https://wangchr1617.github.io/TDEkit/nep-zbl/) |
 
-ASE and NumPy are sufficient for the core API. The analysis extra includes OVITO
-and spglib. An external `ovito_command` may use a separate Python environment
-with NumPy and OVITO. Install the selection extra for NEP descriptor and
-force analysis, and the umap extra for UMAP. Supply your own MD engines and
-potential files.
-
-## Restartable TDE jobs
-
-Use the [job contract and Si checks](docs/tde-job.md) or the
-[中文接口说明](docs/tde-job.zh.md) to prepare a GPUMD or LAMMPS job.
-Install the analysis extra for OVITO and optional symmetry reduction with
-spglib. The command below resumes accepted cases in the same work directory.
-
-```bash
-python -m tdekit.cli --config job.json --work-dir runs/scan
-```
-
-## Guides
-
-- [Single-recoil API and trajectory acceptance](https://github.com/wangchr1617/TDEkit/blob/main/docs/single-recoil.md)
-- [Frame-resolved lattice occupancy](https://github.com/wangchr1617/TDEkit/blob/main/docs/occupancy.md)
-- [Recoil protocols and OVITO setup](https://github.com/wangchr1617/TDEkit/blob/main/docs/recoil-workflow.md)
-- [CP2K label acceptance and NEP dataset export](https://github.com/wangchr1617/TDEkit/blob/main/docs/cp2k-nep-dataset.md)
-- [Flexible NEP–ZBL fitting and comparison](https://github.com/wangchr1617/TDEkit/blob/main/docs/nep-zbl.md)
-- [Engine validation results](https://github.com/wangchr1617/TDEkit/blob/main/docs/validation.md)
-- [Upstream interoperability](https://github.com/wangchr1617/TDEkit/blob/main/docs/upstream-interoperability.md)
-- [Related projects and development scope](https://github.com/wangchr1617/TDEkit/blob/main/docs/development.md)
-
-## Repository layout
-
-- `src/tdekit/` contains the Python library. Public imports start with `tdekit`.
-- `examples/` contains engine examples. The GPUMD examples and the ZBL regression test share inputs in `examples/data/`.
-- `tests/` contains the unittest suite. `docs/` contains the API guides, protocols and validation results.
-- `legacy/` preserves early research scripts and site-specific PBS files. The historical descriptor scripts expect local `xyzs/train.xyz` and `xyzs/test.xyz` files when run from that directory.
-
-Training datasets and generated run outputs are stored outside version control.
-
-The source code is distributed under the [MIT license](https://github.com/wangchr1617/TDEkit/blob/main/LICENSE).
-
-The installed `tdekit` command also supports an inspection-only path. This
-checks a trusted command and input files and emits JSON without creating a
-work directory, running the engine or loading model objects.
+Supply trusted engine binaries and potential files separately. For OVITO and
+symmetry reduction install `python -m pip install "tdekit[analysis]==1.1.0"`.
+With a prepared local job, inspect the input binding before execution.
 
 ```bash
 tdekit --standalone --inspect --config job.json
 ```
 
-See the [handoff and interpretation guide](docs/tde-job.md#portable-handoff)
-for standalone MACE exports, unlabelled candidate feedback, and statistical
-limits on interpreting the results.
+Inspection hashes the inputs without loading a model or launching an engine.
+No platform account or training library is required.
+
+## Interpret the results
+
+[Reproduce the damage probability figure](https://wangchr1617.github.io/TDEkit/damage_scan/)
+with synthetic observations, including a missing trial. A crossing between
+sampled energies only locates a bracket. A physical TDE requires independent
+repeats, convergence studies, persistent defects and a suitable potential.
+See [engine validation](https://wangchr1617.github.io/TDEkit/validation/).
+
+## Development
+
+From a checkout in a clean virtual environment, run
+
+```bash
+python -m pip install -e ".[fit,analysis]"
+python -m unittest discover -s tests -v
+```
+
+See the [Python API](https://wangchr1617.github.io/TDEkit/api/),
+[migration notes](https://wangchr1617.github.io/TDEkit/recoil-workflow/)
+and [development guide](https://wangchr1617.github.io/TDEkit/development/).
+Source code is available under the MIT license.

@@ -66,7 +66,11 @@ plugins:
           build: true
           nav_translations:
             Home: 首页
-            Python examples: Python 示例
+            Examples: 示例
+            Example gallery: 示例索引
+            Silicon tutorial: 硅反冲教程
+            Python API: Python 接口
+            MACE to recoil: MACE 微调与反冲
             Damage probability: 损伤概率
             Ge–Te repulsion: Ge–Te 短程排斥
             Changes in 1.1.0: 1.1.0 变更说明
@@ -78,7 +82,7 @@ plugins:
             Potentials and datasets: 势函数与数据集
             CP2K to NEP: 从 CP2K 到 NEP
             NEP–ZBL fitting: NEP–ZBL 拟合
-            Validation and development: 验证与开发
+            Reference: 参考
             Engine validation: 引擎验证
             Interoperability: 工具互操作
             Development: 开发说明
@@ -108,19 +112,23 @@ validation:
 
 nav:
   - Home: index.md
-  - Python examples:
-    - Damage probability: damage_scan.md
-    - Ge–Te repulsion: pair_force.md
   - Recoil simulations:
+    - Silicon tutorial: tutorial.md
     - TDE job and recovery: tde-job.md
     - Single recoil: single-recoil.md
     - Recoil workflow: recoil-workflow.md
     - Lattice occupancy: occupancy.md
   - Potentials and datasets:
+    - MACE to recoil: joint.md
     - CP2K to NEP: cp2k-nep-dataset.md
     - NEP–ZBL fitting: nep-zbl.md
-  - Validation and development:
-    - Engine validation: validation.md
     - Interoperability: upstream-interoperability.md
+  - Examples:
+    - Example gallery: gallery.md
+    - Damage probability: damage_scan.md
+    - Ge–Te repulsion: pair_force.md
+  - Reference:
+    - Python API: api.md
+    - Engine validation: validation.md
     - Development: development.md
     - Changes in 1.1.0: preview.md
