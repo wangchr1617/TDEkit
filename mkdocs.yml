@@ -5,8 +5,8 @@ repo_name: wangchr1617/TDEkit
 
 extra:
   alternate:
-    - {name: English, lang: en, link: "./"}
-    - {name: 简体中文, lang: zh, link: "zh/"}
+    - {name: English, lang: en, link: "/TDEkit/"}
+    - {name: 简体中文, lang: zh, link: "/TDEkit/zh/"}
 
 extra_css:
   - stylesheets/manual.css

@@ -2,7 +2,7 @@
 
 TDEkit 是面向原子反冲模拟、辐照损伤分析与离位阈能（TDE）研究的多引擎 Python 工具库。从 ASE 结构中选定初级碰撞原子（PKA）后，你可以调用 LAMMPS 或 GPUMD 运行反冲模拟，并用 OVITO 跟踪缺陷；CP2K 也支持单次反冲检查和参考数据标注。
 
-[硅反冲教程](tutorial.md)  [示例索引](gallery.md)  [MACE 微调与反冲](joint.md)  [Python 接口](api.md)
+[硅反冲教程](tutorial.md)  [教程总览](gallery.md)  [MACE 微调与反冲](joint.md)  [Python 接口](api.md)
 { .paths }
 
 ## 从重复试验估计损伤概率
